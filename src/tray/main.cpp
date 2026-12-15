@@ -1,0 +1,362 @@
+#include "audio/wasapi.hpp"
+#include "engine/control.hpp"
+#include "engine/settings.hpp"
+#include "tray/icon.hpp"
+#include <shellapi.h>
+#include <wrl/implements.h>
+#include <filesystem>
+#include <memory>
+
+namespace {
+using namespace vstmic;
+constexpr auto windowClass = L"VSTMic.Tray.1";
+constexpr UINT trayEvent = WM_APP + 1, devicesChanged = WM_APP + 2, showMenu = WM_APP + 3;
+enum Command { mute = 1, bypass, restart, quit, settings };
+const UINT explorerStarted = RegisterWindowMessageW(L"TaskbarCreated");
+
+class Notifications final : public Microsoft::WRL::RuntimeClass<
+    Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMMNotificationClient> {
+    HWND window;
+    HRESULT notify() { PostMessageW(window, devicesChanged, 0, 0); return S_OK; }
+public:
+    explicit Notifications(HWND target) : window(target) {}
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return notify(); }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow, ERole, LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
+};
+
+class Tray {
+    HWND window;
+    bool testing;
+    bool preview;
+    DWORD started = GetTickCount();
+    std::wstring name = L"Local\\VSTMic.Control." + std::to_wstring(GetCurrentProcessId());
+    Control control{name.c_str(), true};
+    State& state = *control.state;
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<Notifications> listener;
+    NOTIFYICONDATAW icon{};
+    std::wstring status;
+    HANDLE child = nullptr;
+    std::unique_ptr<Handle> ui;
+    DWORD uiId = 0;
+
+    void openSettings() {
+        if (testing && !preview) return;
+        if (ui && WaitForSingleObject(ui->value, 0) == WAIT_TIMEOUT) {
+            EnumWindows([](HWND hwnd, LPARAM id) -> BOOL {
+                DWORD owner;
+                GetWindowThreadProcessId(hwnd, &owner);
+                if (owner != DWORD(id) || !GetPropW(hwnd, L"VSTMic.Settings")) return TRUE;
+                if (!IsWindowVisible(hwnd)) ShowWindowAsync(hwnd, SW_SHOW);
+                if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+                return FALSE;
+            }, uiId);
+            return;
+        }
+        wchar_t path[32768]{};
+        GetModuleFileNameW(nullptr, path, 32768);
+        auto exe = std::filesystem::path(path).parent_path() / L"VSTMic.UI.exe";
+        auto command = L"\"" + exe.wstring() + L"\" " + name;
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0,
+                            nullptr, nullptr, &startup, &pi)) {
+            MessageBoxW(nullptr, L"Could not open VSTMic.UI.exe.", L"VSTMic", MB_ICONERROR);
+            return;
+        }
+        CloseHandle(pi.hThread);
+        uiId = pi.dwProcessId;
+        ui = std::make_unique<Handle>(pi.hProcess);
+    }
+    std::unique_ptr<Handle> job;
+    LONG heartbeat = 0;
+    unsigned idleTicks = 0, restarts = 0;
+    bool paused = false;
+    bool connected = false;
+
+    void display(const std::wstring& text, DWORD color, bool add = false) {
+        if (!add && status == text) return;
+        status = text;
+        if (icon.hIcon) DestroyIcon(icon.hIcon);
+        icon.hIcon = microphoneIcon(color);
+        wcsncpy_s(icon.szTip, (L"VSTMic  |  " + text).c_str(), _TRUNCATE);
+        if (!Shell_NotifyIconW(add ? NIM_ADD : NIM_MODIFY, &icon) && !add)
+            Shell_NotifyIconW(NIM_ADD, &icon);
+    }
+
+    void update() {
+        auto current = audioStatus(state);
+        display(current.text, current.rgb);
+    }
+
+    void phase(Phase next, bool add = false) {
+        state.phase = next;
+        auto current = audioStatus(state);
+        display(current.text, current.rgb, add);
+    }
+
+    void launch() {
+        if (state.phase != Phase::restarting) phase(Phase::loading);
+        wchar_t path[32768]{};
+        GetModuleFileNameW(nullptr, path, 32768);
+        auto exe = std::filesystem::path(path).parent_path() / L"VSTMic.Engine.exe";
+        auto command = L"\"" + exe.wstring() + L"\" --managed saved " + name;
+        job = std::make_unique<Handle>(CreateJobObjectW(nullptr, nullptr));
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job->value, JobObjectExtendedLimitInformation, &limits, sizeof limits))
+            throw E_FAIL;
+        heartbeat = 0;
+        state.active = 0;
+        state.faults = 0;
+        state.heartbeat = 0;
+        state.stop = 0;
+        state.test = testing;
+        state.inputDb = -96;
+        state.outputDb = -96;
+        idleTicks = 0;
+        PROCESS_INFORMATION pi{};
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW |
+                            CREATE_SUSPENDED, nullptr, nullptr, &startup, &pi)) throw E_FAIL;
+        Handle thread(pi.hThread);
+        if (!AssignProcessToJobObject(job->value, pi.hProcess) || ResumeThread(thread.value) == DWORD(-1)) {
+            TerminateProcess(pi.hProcess, 1);
+            CloseHandle(pi.hProcess);
+            throw E_FAIL;
+        }
+        child = pi.hProcess;
+        update();
+    }
+
+    void stop() {
+        if (!child) return;
+        state.stop = 1;
+        if (WaitForSingleObject(child, 1200) != WAIT_OBJECT_0) {
+            job.reset();
+            WaitForSingleObject(child, 1000);
+        }
+        CloseHandle(child);
+        job.reset();
+        child = nullptr;
+        state.active = 0;
+    }
+
+    void retry() {
+        phase(Phase::restarting);
+        stop();
+        if (++restarts > 2) {
+            paused = true;
+            phase(Phase::stopped);
+        } else {
+            phase(Phase::restarting);
+            SetTimer(window, 2, 1500, nullptr);
+        }
+    }
+
+    void refresh() {
+        KillTimer(window, 2);
+        if (preview) { phase(Phase::preview); return; }
+        Session selected;
+        try { selected = loadSettings(); }
+        catch (...) { stop(); phase(Phase::invalidSettings); return; }
+        auto available = [&](EDataFlow flow, const std::wstring& expected) {
+            auto list = endpoints(devices.Get(), flow);
+            return std::count_if(list.begin(), list.end(), [&](auto& e) { return e.id == expected || e.name == expected; }) == 1;
+        };
+        bool input = available(eCapture, selected.input);
+        bool output = available(eRender, selected.output);
+        if (!input || !output) {
+            stop();
+            connected = false;
+            phase(input ? Phase::disconnectedOutput : output ? Phase::disconnectedInput : Phase::disconnectedBoth);
+            return;
+        }
+        if (!connected) { restarts = 0; paused = false; }
+        connected = true;
+        if (!child && !paused) launch();
+    }
+
+    void tick() {
+        if (preview) {
+            if (GetTickCount() - started > 30000 || (ui && WaitForSingleObject(ui->value, 0) != WAIT_TIMEOUT))
+                PostQuitMessage(0);
+            return;
+        }
+        if (testing && GetTickCount() - started > 75000) { PostQuitMessage(1); return; }
+        if (!child) return;
+        DWORD code;
+        if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(child, &code)) {
+            if (code == 3 || code == 4) {
+                stop();
+                paused = true;
+                phase(code == 3 ? Phase::duplicate : Phase::invalidSettings);
+            } else retry();
+            if (testing) PostQuitMessage(2);
+            return;
+        }
+        if (heartbeat == state.heartbeat) {
+            if (state.active && idleTicks >= 1) phase(Phase::stalled);
+            if (++idleTicks > (state.active ? 5u : 70u)) retry();
+            return;
+        }
+        state.phase = testing ? Phase::test : Phase::streaming;
+        heartbeat = state.heartbeat;
+        idleTicks = 0;
+        if (heartbeat > 6000) restarts = 0;
+        if (testing) {
+            // The test flag forces silence independently of both user controls.
+            if (heartbeat > 500) PostQuitMessage(state.faults ? 3 : 0);
+            else {
+                state.mute = heartbeat < 200;
+                state.bypass = heartbeat >= 100 && heartbeat < 300;
+            }
+        }
+        update();
+    }
+
+    static std::wstring level(LONG db) {
+        if (db <= -96) return L"silent";
+        return std::to_wstring(db) + L" dBFS" + (db >= 0 ? L" (peak)" : L"");
+    }
+
+    void menu() {
+        auto popup = CreatePopupMenu();
+        AppendMenuW(popup, MF_DISABLED, 0, status.c_str());
+        if (child && state.active) {
+            auto levels = L"Mic  " + level(state.inputDb) + L"     Output  " +
+                          ((state.mute || testing) ? L"silent" : level(state.outputDb));
+            AppendMenuW(popup, MF_DISABLED, 0, levels.c_str());
+        }
+        AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(popup, 0, settings, L"&Open VSTMic");
+        AppendMenuW(popup, state.mute ? MF_CHECKED : 0, mute, L"&Mute microphone");
+        AppendMenuW(popup, state.bypass ? MF_CHECKED : 0, bypass, L"&Bypass all effects");
+        AppendMenuW(popup, 0, restart, L"&Restart audio and reload settings");
+        AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(popup, 0, quit, L"&Quit VSTMic");
+        POINT pt{};
+        GetCursorPos(&pt);
+        SetForegroundWindow(window);
+        int action = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, nullptr);
+        DestroyMenu(popup);
+        PostMessageW(window, WM_NULL, 0, 0);
+        if (action == settings) openSettings();
+        if (action == quit) PostQuitMessage(0);
+        if (action == mute) state.mute = !state.mute;
+        if (action == bypass) state.bypass = !state.bypass;
+        if (action == restart) {
+            phase(Phase::restarting);
+            stop();
+            restarts = 0;
+            paused = false;
+            refresh();
+        }
+        if (child) update();
+    }
+
+public:
+    Tray(HWND target, bool test, bool previewOnly) : window(target), testing(test), preview(previewOnly) {
+        check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)));
+        try {
+            auto initial = loadSettings();
+            state.inputGain = LONG(std::lround(initial.inputGain * 10));
+            state.outputGain = LONG(std::lround(initial.outputGain * 10));
+        } catch (...) { /* refresh reports invalid settings */ }
+        listener = Microsoft::WRL::Make<Notifications>(window);
+        check(devices->RegisterEndpointNotificationCallback(listener.Get()));
+        icon.cbSize = sizeof(icon);
+        icon.hWnd = window;
+        icon.uID = 1;
+        icon.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+        icon.uCallbackMessage = trayEvent;
+        phase(Phase::starting, true);
+        SetTimer(window, 1, 1000, nullptr);
+        PostMessageW(window, devicesChanged, 0, 0);
+    }
+
+    ~Tray() {
+        devices->UnregisterEndpointNotificationCallback(listener.Get());
+        Shell_NotifyIconW(NIM_DELETE, &icon);
+        if (icon.hIcon) DestroyIcon(icon.hIcon);
+        stop();
+    }
+
+    LRESULT handle(UINT msg, WPARAM w, LPARAM l) {
+        if (msg == explorerStarted) Shell_NotifyIconW(NIM_ADD, &icon);
+        else if (msg == devicesChanged) SetTimer(window, 2, 300, nullptr);
+        else if (msg == WM_TIMER && w == 2) refresh();
+        else if (msg == WM_TIMER && w == 1) tick();
+        else if (msg == WM_CLOSE || (msg == WM_ENDSESSION && w)) PostQuitMessage(0);
+        else if (msg == showMenu || (msg == trayEvent && l == WM_LBUTTONUP)) openSettings();
+        else if (msg == trayEvent && l == WM_RBUTTONUP) menu();
+        else if (msg == WM_APP + 4) {
+            phase(Phase::restarting);
+            stop();
+            restarts = 0;
+            paused = false;
+            refresh();
+        }
+        else return DefWindowProcW(window, msg, w, l);
+        return 0;
+    }
+};
+
+LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM w, LPARAM l) {
+    auto tray = reinterpret_cast<Tray*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (!tray) return DefWindowProcW(window, msg, w, l);
+    try { return tray->handle(msg, w, l); }
+    catch (...) { PostQuitMessage(5); return 0; }
+}
+
+int run(HINSTANCE instance, bool testing, bool preview, bool background) {
+    Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VSTMic.Tray"));
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        auto existing = FindWindowW(windowClass, nullptr);
+        if (testing) return 6;
+        if (background) return 0;
+        DWORD_PTR response{};
+        if (existing && SendMessageTimeoutW(existing, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 1500, &response)
+            && PostMessageW(existing, showMenu, 0, 0)) return 0;
+        throw E_FAIL;
+    }
+    WNDCLASSW cls{};
+    cls.hInstance = instance;
+    cls.lpszClassName = windowClass;
+    cls.lpfnWndProc = dispatch;
+    if (!RegisterClassW(&cls)) throw E_FAIL;
+    auto window = CreateWindowExW(0, windowClass, L"VSTMic", 0, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    if (!window) throw E_FAIL;
+    MSG msg{};
+    {
+        Tray tray(window, testing, preview);
+        SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&tray));
+        if (!background && (!testing || preview)) PostMessageW(window, showMenu, 0, 0);
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+    }
+    DestroyWindow(window);
+    return int(msg.wParam);
+}
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command, int) {
+    bool preview = std::wstring_view(command) == L"--preview";
+    bool testing = preview || std::wstring_view(command) == L"--test";
+    bool background = std::wstring_view(command) == L"--background";
+    if (!testing && !background && *command) return 7;
+    if (FAILED(RoInitialize(RO_INIT_SINGLETHREADED))) return 8;
+    int status = 5;
+    try { status = run(instance, testing, preview, background); } catch (...) {}
+    if (!testing && status) MessageBoxW(nullptr, L"VSTMic could not start audio. Check the engine files and restart.",
+                                       L"VSTMic", MB_ICONERROR);
+    RoUninitialize();
+    return status;
+}

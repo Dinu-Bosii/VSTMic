@@ -1,0 +1,2 @@
+constexpr wchar_t layout[] = LR"XAML(@layout@)XAML";
+constexpr wchar_t rowLayout[] = LR"XAML(@rowLayout@)XAML";

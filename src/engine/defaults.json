@@ -1,0 +1,12 @@
+{
+  "highPassHz": 80,
+  "effectA": true,
+  "effectB": true,
+  "shelfHz": 7500,
+  "shelfDb": -3,
+  "thresholdDb": -18,
+  "ratio": 3,
+  "attackMs": 10,
+  "releaseMs": 120,
+  "makeupDb": 0
+}
