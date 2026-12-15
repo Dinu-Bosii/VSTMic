@@ -148,6 +148,9 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             notifyError(L"");
         } catch (...) { notifyError(L"Could not insert. Check your settings."); }
     }
+    // WinUI sliders can produce -0, which JSON distinguishes from 0 as text.
+    static double gainDb(double db) { return db == 0 ? 0.0 : db; }
+
 
     std::string serialize() {
         using namespace winrt::Windows::Data::Json;
@@ -158,8 +161,8 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         if (feedback(in.name, out.name)) throw hresult_invalid_argument();
         obj.SetNamedValue(L"input", JsonValue::CreateStringValue(in.id));
         obj.SetNamedValue(L"output", JsonValue::CreateStringValue(out.id));
-        obj.SetNamedValue(L"inputGain", JsonValue::CreateNumberValue(get<Slider>(L"MicGain").Value()));
-        obj.SetNamedValue(L"outputGain", JsonValue::CreateNumberValue(get<Slider>(L"CableGain").Value()));
+        obj.SetNamedValue(L"inputGain", JsonValue::CreateNumberValue(gainDb(get<Slider>(L"MicGain").Value())));
+        obj.SetNamedValue(L"outputGain", JsonValue::CreateNumberValue(gainDb(get<Slider>(L"CableGain").Value())));
         JsonArray array;
         for (size_t i = 0; i < stages.size(); ++i) {
             auto& stage = stages[i];
@@ -236,8 +239,8 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         rebuild();
         routing = routingKey();
         auto baseline = winrt::Windows::Data::Json::JsonObject::Parse(to_hstring(serialize()));
-        baseline.SetNamedValue(L"inputGain", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(s.inputGain));
-        baseline.SetNamedValue(L"outputGain", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(s.outputGain));
+        baseline.SetNamedValue(L"inputGain", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(gainDb(s.inputGain)));
+        baseline.SetNamedValue(L"outputGain", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(gainDb(s.outputGain)));
         savedText = to_string(baseline.Stringify());
         for (auto key : {L"MicDevice", L"CableDevice"})
             get<ComboBox>(key).SelectionChanged([this](auto&&, auto&&){ needsCheck = true; });
@@ -323,7 +326,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         get<ToggleButton>(L"Bypass").IsChecked(bool(state.bypass));
         auto gainText = [&](const wchar_t* slider, const wchar_t* label) {
             wchar_t text[32]{};
-            swprintf_s(text, L"%+.1f dB", get<Slider>(slider).Value());
+            swprintf_s(text, L"%+.1f dB", gainDb(get<Slider>(slider).Value()));
             get<TextBlock>(label).Text(text);
         };
         gainText(L"MicGain", L"MicGainText");
