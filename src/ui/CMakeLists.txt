@@ -24,7 +24,7 @@ add_custom_command(OUTPUT "${projection}/winrt/Microsoft.UI.Xaml.h"
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS Main.xaml Row.xaml)
 file(READ Main.xaml layout)
 # Keep individual wide string literals below MSVC's length limit.
-string(REPLACE "<ScrollViewer " ")XAML\"\nLR\"XAML(<ScrollViewer " layout "${layout}")
+string(REPLACE "\n" "\n)XAML\"\nLR\"XAML(" layout "${layout}")
 file(READ Row.xaml rowLayout)
 configure_file(layout.hpp.in layout.hpp @ONLY)
 add_executable(VSTMic.UI WIN32 main.cpp "${projection}/winrt/Microsoft.UI.Xaml.h")
