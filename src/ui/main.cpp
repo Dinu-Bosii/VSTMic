@@ -119,7 +119,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         errorUntil = GetTickCount64() + 4500;
     }
 #include "rack.inl"
-    void insert(size_t choice, size_t where, bool browse = false) {
+    void appendEffect(size_t choice, bool browse = false) {
         try {
             readRows();
             auto item = catalog.at(choice);
@@ -134,7 +134,6 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 if (!GetOpenFileNameW(&dialog)) return;
                 item = {L"vst3", file};
             }
-            if (where > stages.size()) return;
             if (item.kind == L"vst3") {
                 GUID id{};
                 wchar_t text[40]{};
@@ -142,15 +141,15 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 StringFromGUID2(id, text, 40);
                 item.id.assign(text+1, 36);
             }
-            liveIndex.insert(liveIndex.begin()+where, vstmic::State::slots);
-            stages.insert(stages.begin()+where, item);
+            liveIndex.push_back(vstmic::State::slots);
+            stages.push_back(std::move(item));
             rebuild();
             notifyError(L"");
-        } catch (...) { notifyError(L"Could not insert. Check your settings."); }
+        } catch (...) { notifyError(L"Could not add effect. Check your settings."); }
     }
+
     // WinUI sliders can produce -0, which JSON distinguishes from 0 as text.
     static double gainDb(double db) { return db == 0 ? 0.0 : db; }
-
 
     std::string serialize() {
         using namespace winrt::Windows::Data::Json;
@@ -251,7 +250,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 devices(source, dest);
             } catch (...) { notifyError(L"Could not refresh devices."); }
         });
-        get<Button>(L"Add").Click([this](auto&&, auto&&) { showPicker(stages.size()); });
+        get<Button>(L"Add").Click([this](auto&&, auto&&) { showPicker(); });
         get<Button>(L"Apply").Click([this](auto&&, auto&&) {
             try {
                 save();
@@ -275,44 +274,44 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 bool originalPower = toggle.IsChecked().Value();
                 toggle.IsChecked(!originalPower);
                 updateSave();
-                if (!get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL);
+                if (!get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Power change");
                 toggle.IsChecked(originalPower);
                 updateSave();
-                if (get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL);
+                if (get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Power restore");
             }
             get<Slider>(L"MicGain").Value(-3.5);
-            if (vstmic::parseSettings(serialize()).inputGain != -3.5) throw hresult_error(E_FAIL);
+            if (vstmic::parseSettings(serialize()).inputGain != -3.5) throw hresult_error(E_FAIL, L"Input gain");
             auto original = vstmic::parseSettings(serialize());
             auto count = original.stages.size();
-            insert(0, 0);
+            appendEffect(0);
             auto first = vstmic::parseSettings(serialize());
-            if (first.stages.size() != count + 1 || first.stages.front().kind != L"highpass")
-                throw hresult_error(E_FAIL);
-            controls[0][0].first.Value(93);
-            if (vstmic::parseSettings(serialize()).stages.front().params.highPassHz != 93)
-                throw hresult_error(E_FAIL);
+            if (first.stages.size() != count + 1 || first.stages.back().kind != L"highpass")
+                throw hresult_error(E_FAIL, L"Append effect");
+            controls.back()[0].first.Value(93);
+            if (vstmic::parseSettings(serialize()).stages.back().params.highPassHz != 93)
+                throw hresult_error(E_FAIL, L"Edit appended effect");
             if (count) {
                 root.Measure({910, 826});
                 root.Arrange({0, 0, 910, 826});
-                dragging = 0;
-                pointerY = 100000;
-                track(false);
-                if (target != count || offsets[0].Y() <= 0 || offsets[count].Y() >= 0)
-                    throw hresult_error(E_FAIL);
-                endDrag(true);
-                if (stages.back().params.highPassHz != 93 || liveIndex.back() != vstmic::State::slots)
-                    throw hresult_error(E_FAIL);
                 dragging = count;
                 pointerY = -100000;
                 track(false);
+                if (target != 0 || offsets[count].Y() >= 0 || offsets[0].Y() <= 0)
+                    throw hresult_error(E_FAIL, L"Drag up layout");
                 endDrag(true);
-                if (stages.front().params.highPassHz != 93) throw hresult_error(E_FAIL);
+                if (stages.front().params.highPassHz != 93 || liveIndex.front() != vstmic::State::slots)
+                    throw hresult_error(E_FAIL, L"Move to start");
+                dragging = 0;
+                pointerY = 100000;
+                track(false);
+                endDrag(true);
+                if (stages.back().params.highPassHz != 93) throw hresult_error(E_FAIL, L"Move to end");
             }
-            relocate(0, stages.size());
-            if (stages.size() != count) throw hresult_error(E_FAIL);
+            relocate(count, stages.size());
+            if (stages.size() != count) throw hresult_error(E_FAIL, L"Remove effect");
             stages.clear();
             rebuild();
-            if (!vstmic::parseSettings(serialize()).stages.empty()) throw hresult_error(E_FAIL);
+            if (!vstmic::parseSettings(serialize()).stages.empty()) throw hresult_error(E_FAIL, L"Empty chain");
         }
         refresh();
     }

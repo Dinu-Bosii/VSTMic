@@ -126,10 +126,8 @@ using Stage = vstmic::Stage;
 
     std::vector<MenuFlyoutItem> editors;
     Flyout picker{nullptr};
-    size_t addAt = 0;
-    void showPicker(size_t position) {
+    void showPicker() {
         discover();
-        addAt = position;
         picker = Flyout();
         StackPanel body;
         body.Width(310);
@@ -157,7 +155,7 @@ using Stage = vstmic::Stage;
                 if (!item.path.empty()) ToolTipService::SetToolTip(choice, box_value(hstring(item.path)));
                 choice.Click([this, j](auto&&, auto&&) {
                     picker.Hide();
-                    insert(j, addAt);
+                    appendEffect(j);
                 });
                 results.Children().Append(choice);
             }
@@ -175,11 +173,11 @@ using Stage = vstmic::Stage;
         browse.Content(box_value(L"Browse for VST3…"));
         browse.Click([this](auto&&, auto&&) {
             picker.Hide();
-            insert(0, addAt, true);
+            appendEffect(0, true);
         });
         body.Children().Append(browse);
         picker.Content(body);
-        picker.ShowAt(position < rows.size() ? rows[position].FindName(L"More").as<Button>() : get<Button>(L"Add"));
+        picker.ShowAt(get<Button>(L"Add"));
     }
 
     void relocate(size_t from, size_t to) {
@@ -356,7 +354,6 @@ using Stage = vstmic::Stage;
                     panel.Visibility(panel.Visibility() == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible);
                 });
             }
-            addItem(L"Insert before…").Click([this, i](auto&&, auto&&) { showPicker(i); });
             menu.Items().Append(MenuFlyoutSeparator());
             addItem(L"Remove effect").Click([this, i](auto&&, auto&&) { relocate(i, stages.size()); });
             row.FindName(L"More").as<Button>().Flyout(menu);
