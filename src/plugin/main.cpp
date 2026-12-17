@@ -27,8 +27,11 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
     ProcessSetup setup{kRealtime, kSample32, Block::limit, 48000};
     requireSuccess(processor->setupProcessing(setup));
     requireSuccess(component->setActive(true));
-    processor->setProcessing(true);
-
+    // Activation and latency queries belong to the controller thread.
+    ipc.block->latency = processor->getLatencySamples();
+    Handle requestChange(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    Handle resumed(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    std::atomic<bool> activated{true};
     ipc.block->editor = editor.handle();
     Handle finished(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::jthread audio([&] {
@@ -45,12 +48,21 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
         data.outputs = &output;
         data.numInputs = data.numOutputs = 1;
         auto& block = *ipc.block;
-        block.latency = processor->getLatencySamples();
+        processor->setProcessing(true);
         AudioPriority priority;
         SetEvent(ipc.ready.value);
         while (WaitForSingleObject(ipc.request.value, INFINITE) == WAIT_OBJECT_0) {
             auto n = block.frames;
             if (!n || n > Block::limit) break;
+            if (editor.takeLatencyChange()) {
+                processor->setProcessing(false);
+                SetEvent(requestChange.value);
+                if (WaitForSingleObject(resumed.value, INFINITE) != WAIT_OBJECT_0 || !activated) {
+                    SetEvent(finished.value);
+                    return;
+                }
+                processor->setProcessing(true);
+            }
             data.numSamples = int32(n);
             input.silenceFlags = output.silenceFlags = 0;
             for (unsigned i = 0; i < n; ++i) {
@@ -68,9 +80,23 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
             }
             SetEvent(ipc.ready.value);
         }
+        processor->setProcessing(false);
         SetEvent(finished.value);
     });
-    while (MsgWaitForMultipleObjects(1, &finished.value, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 + 1) {
+    HANDLE events[]{finished.value, requestChange.value};
+    for (;;) {
+        auto wake = MsgWaitForMultipleObjects(2, events, FALSE, INFINITE, QS_ALLINPUT);
+        if (wake == WAIT_OBJECT_0) break;
+        if (wake == WAIT_OBJECT_0 + 1) {
+            activated = component->setActive(false) == kResultOk && component->setActive(true) == kResultOk;
+            if (activated) {
+                ipc.block->latency = processor->getLatencySamples();
+                ++ipc.block->latencyRevision;
+            }
+            SetEvent(resumed.value);
+            continue;
+        }
+        if (wake != WAIT_OBJECT_0 + 2) std::terminate();
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
@@ -79,8 +105,7 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
     }
     audio.join();
     editor.shutdown();
-    processor->setProcessing(false);
-    component->setActive(false);
+    if (activated) component->setActive(false);
 }
 
 static void run(Channel& channel, const wchar_t* path, const wchar_t* id) {

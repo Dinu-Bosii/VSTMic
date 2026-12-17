@@ -71,6 +71,7 @@ class StageDelay {
     unsigned remaining = 0;
     bool wasWet = false;
 public:
+    void refill() { consecutive = 0; }
     void mix(const float* dry, float* wet, unsigned frames, unsigned delay, bool success) {
         if (delay > DelayProbe::limit) delay = 0;
         if (!success) consecutive = 0;

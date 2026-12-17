@@ -10,6 +10,7 @@ int simulate(const wchar_t* name) {
     while (WaitForSingleObject(ipc.request.value, 5000) == WAIT_OBJECT_0) {
         auto& b = *ipc.block;
         if (!b.frames) return 0;
+        if (b.input[0] == -4) { b.latency = 120; ++b.latencyRevision; }
         if (b.input[0] == -1) return 42;
         if (b.input[0] == -2) Sleep(3000);
         if (b.input[0] == -3) {
@@ -183,5 +184,14 @@ int wmain(int argc, wchar_t** argv) {
             if (data[0] == -1) return 4;
         }
     }
-    return effect.processed == 3 ? 0 : 3;
+    if (effect.processed != 3) return 3;
+    float packet[960]{};
+    if (!effect.process(packet, 480, 1000) || effect.latency()) return 28;
+    std::fill_n(packet, 960, 0.f);
+    packet[0] = -4;
+    if (!effect.process(packet, 480, 1000) || effect.latency() != 120) return 29;
+    // At the boundary the offset starts at the last wet value and decays
+    // over 240 frames. The first 120 frames refill the new worker delay.
+    if (packet[0] != 0.25f || packet[120] != 0.1875f || packet[958] != 0.25f) return 30;
+    return 0;
 }

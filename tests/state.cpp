@@ -86,6 +86,12 @@ static int checkModule(const char* path) {
             ProcessSetup setup{kRealtime, kSample32, Block::limit, 48000};
             requireSuccess(processor->setupProcessing(setup));
             requireSuccess(component->setActive(true));
+            auto editor = owned(new Editor(ctrl.get(), L"VSTMic latency test", snapshot));
+            if (editor->restartComponent(kLatencyChanged) != kResultOk ||
+                !editor->takeLatencyChange() || editor->takeLatencyChange()) return 13;
+            requireSuccess(component->setActive(false));
+            requireSuccess(component->setActive(true));
+            std::cout << "Reactivated latency: " << processor->getLatencySamples() << std::endl;
             processor->setProcessing(true);
 
             target = ctrl->getParamNormalized(param.id) < .5 ? 1 : 0;
@@ -109,6 +115,7 @@ static int checkModule(const char* path) {
             requireSuccess(processor->process(data));
             processor->setProcessing(false);
             if (!snapshot.save()) return 7;
+            editor->shutdown();
             component->setActive(false);
         }
     }

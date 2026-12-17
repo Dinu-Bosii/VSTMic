@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin/snapshot.hpp"
+#include <atomic>
 #include "pluginterfaces/gui/iplugview.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 
@@ -12,6 +13,7 @@ using namespace Steinberg::Vst;
 class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFrame>> {
     Snapshot& snapshot;
     bool edited = false;
+    std::atomic<bool> latencyChanged{false};
     IEditController* controller;
     IPtr<IPlugView> view;
     HWND hwnd{};
@@ -105,6 +107,10 @@ public:
         return kResultOk;
     }
     tresult PLUGIN_API endEdit(ParamID) override { return kResultOk; }
-    tresult PLUGIN_API restartComponent(int32) override { return kNotImplemented; }
+    bool takeLatencyChange() { return latencyChanged.exchange(false); }
+    tresult PLUGIN_API restartComponent(int32 flags) override {
+        if (flags & kLatencyChanged) latencyChanged.store(true);
+        return flags == kLatencyChanged ? kResultOk : kNotImplemented;
+    }
 };
 }

@@ -90,6 +90,7 @@ public:
     LONG stateWarning() const { return InterlockedCompareExchange(&ipc.block->stateWarning, 0, 0); }
     LONG editor() const { return ipc.block->editor; }
     unsigned latency() const { return ipc.block->latency; }
+    unsigned revision() const { return ipc.block->latencyRevision; }
 
     ~Worker() {
         if (!pendingSince && !hung) {
@@ -114,10 +115,13 @@ class Effect {
     std::unique_ptr<DelayProbe> probe = std::make_unique<DelayProbe>();
     std::unique_ptr<StageDelay> alignment = std::make_unique<StageDelay>();
     std::array<float, 2 * Block::limit> dry{};
-    std::atomic<bool> collecting{true};
-    std::atomic<unsigned> delay{0};
-    unsigned cooldown = 0;
-    bool calibrated = false; // manager only
+    // Only the DSP thread applies calibration. The manager owns the probe
+    // while measuring, then publishes its result for a packet boundary.
+    std::atomic<bool> measuring{false};
+    std::optional<unsigned> measured;
+    bool awaiting = false, calibrated = false, newWorker = false;
+    unsigned revision = 0, generation = 0, observedGeneration = 0;
+    unsigned cooldown = 0, delay = 0, previousReport = 0;
     std::jthread manager;
 
     bool waitForFailure() {
@@ -126,10 +130,8 @@ class Effect {
             auto result = WaitForMultipleObjects(3, events, FALSE, INFINITE);
             if (result == WAIT_OBJECT_0 + 1) return true;
             if (result != WAIT_OBJECT_0 + 2) return false;
-            if (auto measured = probe->measure()) {
-                delay.store(*measured);
-                calibrated = true;
-            } else collecting.store(true);
+            measured = probe->measure();
+            measuring.store(false);
         }
     }
 
@@ -139,10 +141,7 @@ class Effect {
             float silence[960]{};
             if (worker->wait(30000, cancel.value) && worker->processBlock(silence, 480, 2000, cancel.value)) {
                 std::wcout << path << L" ready, latency in samples: " << worker->latency() << std::endl;
-                if (!calibrated) {
-                    const auto reported = worker->latency();
-                    delay.store(reported <= DelayProbe::limit ? reported : 0);
-                }
+                newWorker = true;
                 online = true;
                 return true;
             }
@@ -199,17 +198,41 @@ public:
         return false;
     }
 
-    unsigned latency() const { return delay.load(); }
+    unsigned latency() const { return delay; }
 
     bool process(float* samples, unsigned frames, DWORD budgetMs) {
         if (!frames || frames > Block::limit) return false;
         std::copy_n(samples, 2*frames, dry.data());
         bool success = apply(samples, frames, budgetMs);
-        if (collecting.load()) {
+        if (success && (newWorker || revision != worker->revision())) {
+            const auto reported = worker->latency();
+            // Keep the last measured delay across a like-for-like restart
+            // until the new worker provides a fresh observation.
+            if (!newWorker || !generation || reported != previousReport)
+                delay = reported <= DelayProbe::limit ? reported : 0;
+            previousReport = reported;
+            newWorker = false;
+            revision = worker->revision();
+            ++generation;
+            alignment->refill();
+            calibrated = false;
+            cooldown = 0;
+            if (!awaiting) probe->reset();
+        }
+        if (awaiting && !measuring.load()) {
+            awaiting = false;
+            if (observedGeneration == generation && measured) {
+                delay = *measured;
+                calibrated = true;
+            }
+        }
+        if (!awaiting && !calibrated) {
             if (!success) probe->reset();
             else if (cooldown) cooldown -= std::min(frames, cooldown);
             else if (probe->append(dry.data(), samples, frames)) {
-                collecting.store(false);
+                awaiting = true;
+                observedGeneration = generation;
+                measuring.store(true);
                 cooldown = 5 * 48000;
                 SetEvent(observation.value);
             }
