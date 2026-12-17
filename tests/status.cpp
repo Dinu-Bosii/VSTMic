@@ -1,8 +1,26 @@
 #include "engine/control.hpp"
+#include "tray/retry.hpp"
 #include <string_view>
 
 int main() {
     using namespace vstmic;
+    EngineRetry retry;
+    uint64_t now = 100;
+    for (unsigned delay : {1500u, 3000u, 6000u, 12000u, 30000u, 60000u, 60000u, 60000u}) {
+        retry.schedule(now);
+        if (!retry.pending() || retry.due(now+delay-1) || !retry.due(now+delay)) return 18;
+        now += delay;
+        retry.attempted();
+        if (retry.pending()) return 19;
+    }
+    retry.progress(now);
+    retry.interrupted();
+    retry.progress(now+20000);
+    retry.progress(now+80000);
+    retry.schedule(now+80000);
+    if (!retry.due(now+81500)) return 20;
+    retry.reset();
+    if (retry.pending()) return 21;
     State state{};
     auto matches = [&](Phase phase, std::wstring_view label, DWORD color) {
         state.phase = phase;

@@ -19,7 +19,7 @@ Left-click the tray microphone or run VSTMic.exe again to open the WinUI setting
 - **Restart audio and reload settings** restarts the engine and retries unavailable plugins.
 - **Quit VSTMic** removes the icon and closes the engine and workers. Mute and bypass reset on a fresh launch.
 
-The supervisor waits for the selected endpoints and watches for Windows device notifications. Unplugging the mic leaves the tray running. A reconnect should restore routing with the same mute and bypass flags. No startup registration or change to Windows audio defaults is made.
+Transient engine failures retry with delays up to one minute. Use the tray restart command to retry immediately. The supervisor waits for the selected endpoints and watches for Windows device notifications. Unplugging the mic leaves the tray running. A reconnect should restore routing with the same mute and bypass flags. No startup registration or change to Windows audio defaults is made.
 
 For tray-only launch use **VSTMic.exe --background**. This option does not register sign-in startup. To preview the window without capturing audio, quit VSTMic first and use **VSTMic.exe --preview**. Preview closes after 30 seconds. Save changes still saves the configuration.
 

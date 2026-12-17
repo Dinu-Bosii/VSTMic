@@ -22,7 +22,11 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Pending live validation** — test alignment across bypass and restart on continuous speech. Test live capture, mute, endpoint churn and sleep before unattended use.
-- **Still open** — engine retry exhaustion, UI hangs, snapshot and configuration rollback, shared-state synchronization and long-duration qualification.
+- **Still open** — UI hangs, snapshot and configuration rollback, shared-state synchronization and long-duration qualification.
+
+## Engine retries
+
+Transient engine exits, startup failures and stalled streams retry indefinitely. Deadlines increase from 1.5 s to 60 s and reset after one minute of stream progress. An explicit restart or reconnect clears the delay. Invalid settings and duplicate engines remain distinct from runtime errors. Offline tests exercise eight failures, boundary timestamps and reset. Windows service interruption and real device churn still need live validation.
 
 ## Delay compensation
 

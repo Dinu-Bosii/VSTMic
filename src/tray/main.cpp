@@ -2,6 +2,7 @@
 #include "engine/control.hpp"
 #include "engine/settings.hpp"
 #include "tray/icon.hpp"
+#include "tray/retry.hpp"
 #include <shellapi.h>
 #include <wrl/implements.h>
 #include <filesystem>
@@ -76,7 +77,8 @@ class Tray {
     Progress progress{};
     unsigned reconcileTicks = 0;
     LONG heartbeat = 0;
-    unsigned idleTicks = 0, restarts = 0;
+    unsigned idleTicks = 0;
+    EngineRetry recovery;
     bool paused = false;
     bool connected = false;
 
@@ -156,13 +158,7 @@ class Tray {
     void retry() {
         phase(Phase::restarting);
         stop();
-        if (++restarts > 2) {
-            paused = true;
-            phase(Phase::stopped);
-        } else {
-            phase(Phase::restarting);
-            SetTimer(window, 2, 1500, nullptr);
-        }
+        recovery.schedule(GetTickCount64());
     }
 
     void refresh() {
@@ -170,7 +166,7 @@ class Tray {
         if (preview) { phase(Phase::preview); return; }
         Session selected;
         try { selected = loadSettings(); }
-        catch (...) { stop(); phase(Phase::invalidSettings); return; }
+        catch (...) { stop(); recovery.reset(); paused = true; phase(Phase::invalidSettings); return; }
         auto available = [&](EDataFlow flow, const std::wstring& expected) {
             auto list = endpoints(devices.Get(), flow);
             return std::count_if(list.begin(), list.end(), [&](auto& e) { return e.id == expected || e.name == expected; }) == 1;
@@ -182,19 +178,28 @@ class Tray {
         } catch (HRESULT) {
             // Device churn can invalidate a collection while it is being read.
             // Keep a working engine alive until we have a definitive result.
-            if (!child) phase(Phase::deviceError);
+            if (!child) {
+                phase(Phase::deviceError);
+                if (recovery.due(GetTickCount64())) recovery.schedule(GetTickCount64());
+            }
             SetTimer(window, 2, 2000, nullptr);
             return;
         }
         if (!input || !output) {
             stop();
+            recovery.reset();
             connected = false;
             phase(input ? Phase::disconnectedOutput : output ? Phase::disconnectedInput : Phase::disconnectedBoth);
             return;
         }
-        if (!connected) { restarts = 0; paused = false; }
+        if (!connected) { recovery.reset(); paused = false; }
         connected = true;
-        if (!child && !paused) launch();
+        if (child || paused) return;
+        if (recovery.pending() && !recovery.due(GetTickCount64())) return;
+        recovery.attempted();
+        try { launch(); }
+        catch (HRESULT) { retry(); }
+        catch (const std::exception&) { retry(); }
     }
 
     void tick() {
@@ -205,6 +210,10 @@ class Tray {
         }
         if (testing && GetTickCount() - started > 75000) { PostQuitMessage(1); return; }
         if (!child) {
+            if (recovery.pending()) {
+                if (recovery.due(GetTickCount64())) refresh();
+                return;
+            }
             if (!paused && !connected && ++reconcileTicks >= 5) {
                 reconcileTicks = 0;
                 refresh();
@@ -222,6 +231,7 @@ class Tray {
             return;
         }
         if (heartbeat == state.heartbeat) {
+            recovery.interrupted();
             if (state.active && idleTicks >= 1) phase(Phase::stalled);
             if (++idleTicks > (state.active ? 5u : 70u)) retry();
             return;
@@ -234,7 +244,8 @@ class Tray {
         state.phase = testing && health == Phase::streaming ? Phase::test : health;
         heartbeat = state.heartbeat;
         idleTicks = 0;
-        if (heartbeat > 6000) restarts = 0;
+        if (progress.silentTicks) recovery.interrupted();
+        else recovery.progress(GetTickCount64());
         if (testing) {
             // The test flag forces silence independently of both user controls.
             if (heartbeat > 500) PostQuitMessage(state.faults ? 3 : 0);
@@ -279,7 +290,7 @@ class Tray {
         if (action == restart) {
             phase(Phase::restarting);
             stop();
-            restarts = 0;
+            recovery.reset();
             paused = false;
             refresh();
         }
@@ -318,7 +329,7 @@ public:
         else if (msg == WM_POWERBROADCAST && w == PBT_APMRESUMEAUTOMATIC) {
             stop();
             paused = false;
-            restarts = 0;
+            recovery.reset();
             phase(Phase::restarting);
             SetTimer(window, 2, 500, nullptr);
             return TRUE;
@@ -332,7 +343,7 @@ public:
         else if (msg == WM_APP + 4) {
             phase(Phase::restarting);
             stop();
-            restarts = 0;
+            recovery.reset();
             paused = false;
             refresh();
         }

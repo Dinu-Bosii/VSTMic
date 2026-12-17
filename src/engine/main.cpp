@@ -102,7 +102,12 @@ int run(int argc, wchar_t** argv) {
     Event stop;
     stopEvent = stop.handle;
     if (!SetConsoleCtrlHandler(onStop, TRUE)) throw HRESULT_FROM_WIN32(GetLastError());
-    auto session = loadSettings();
+    Session session;
+    try { session = loadSettings(); }
+    catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return 4;
+    }
     local.inputGain = LONG(std::lround(session.inputGain * 10));
     local.outputGain = LONG(std::lround(session.outputGain * 10));
     auto input = selectDevice(inputs, managed ? session.input.c_str() : argv[2]);
@@ -123,7 +128,7 @@ int wmain(int argc, wchar_t** argv) {
         status = run(argc, argv);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
-        status = 4;
+        status = 1;
     } catch (HRESULT error) {
         std::wcerr << L"Audio error 0x" << std::hex << unsigned(error) << L'\n';
     }
