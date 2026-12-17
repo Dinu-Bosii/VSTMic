@@ -43,19 +43,41 @@ class Tray {
     HANDLE child = nullptr;
     std::unique_ptr<Handle> ui;
     DWORD uiId = 0;
+    ULONGLONG uiStarted = 0;
+    bool checkingUI = false;
+
+    bool showExistingUI() {
+        HWND hwnd = nullptr;
+        struct Search { DWORD pid; HWND& result; } search{uiId, hwnd};
+        EnumWindows([](HWND candidate, LPARAM context) -> BOOL {
+            auto& target = *reinterpret_cast<Search*>(context);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(candidate, &owner);
+            if (owner != target.pid || !GetPropW(candidate, L"VSTMic.Settings")) return TRUE;
+            target.result = candidate;
+            return FALSE;
+        }, reinterpret_cast<LPARAM>(&search));
+        if (!hwnd) return false;
+        DWORD_PTR reply{};
+        if (!SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                                 250, &reply)) return false;
+        if (!IsWindowVisible(hwnd)) ShowWindowAsync(hwnd, SW_SHOW);
+        if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        return true;
+    }
 
     void openSettings() {
         if (testing && !preview) return;
+        if (checkingUI) return;
         if (ui && WaitForSingleObject(ui->value, 0) == WAIT_TIMEOUT) {
-            EnumWindows([](HWND hwnd, LPARAM id) -> BOOL {
-                DWORD owner;
-                GetWindowThreadProcessId(hwnd, &owner);
-                if (owner != DWORD(id) || !GetPropW(hwnd, L"VSTMic.Settings")) return TRUE;
-                if (!IsWindowVisible(hwnd)) ShowWindowAsync(hwnd, SW_SHOW);
-                if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
-                SetForegroundWindow(hwnd);
-                return FALSE;
-            }, uiId);
+            if (showExistingUI()) return;
+            // Recheck asynchronously so slow startup or a busy message pump
+            // cannot immediately trigger a destructive recovery prompt.
+            checkingUI = true;
+            auto elapsed = GetTickCount64() - uiStarted;
+            if (!SetTimer(window, 3, elapsed < 8000 ? UINT(10000 - elapsed) : 2000, nullptr))
+                checkingUI = false;
             return;
         }
         wchar_t path[32768]{};
@@ -71,8 +93,31 @@ class Tray {
         }
         CloseHandle(pi.hThread);
         uiId = pi.dwProcessId;
+        uiStarted = GetTickCount64();
         ui = std::make_unique<Handle>(pi.hProcess);
     }
+    void recheckUI() {
+        KillTimer(window, 3);
+        if (!checkingUI || !ui) return;
+        if (WaitForSingleObject(ui->value, 0) == WAIT_TIMEOUT && !showExistingUI()) {
+            int answer = MessageBoxW(nullptr,
+                L"Settings is not responding. Reopen it? Unsaved edits will be lost. Audio will keep running.",
+                L"VSTMic", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+            if (answer != IDYES || showExistingUI()) {
+                checkingUI = false;
+                return;
+            }
+            // Only the handle returned by our UI launch can be terminated.
+            if (WaitForSingleObject(ui->value, 0) == WAIT_TIMEOUT &&
+                (!TerminateProcess(ui->value, 1) || WaitForSingleObject(ui->value, 500) != WAIT_OBJECT_0)) {
+                checkingUI = false;
+                return;
+            }
+        }
+        checkingUI = false;
+        if (WaitForSingleObject(ui->value, 0) == WAIT_OBJECT_0) openSettings();
+    }
+
     std::unique_ptr<Handle> job;
     Progress progress{};
     unsigned reconcileTicks = 0;
@@ -335,6 +380,7 @@ public:
             return TRUE;
         }
         else if (msg == devicesChanged) SetTimer(window, 2, 300, nullptr);
+        else if (msg == WM_TIMER && w == 3) recheckUI();
         else if (msg == WM_TIMER && w == 2) refresh();
         else if (msg == WM_TIMER && w == 1) tick();
         else if (msg == WM_CLOSE || (msg == WM_ENDSESSION && w)) PostQuitMessage(0);

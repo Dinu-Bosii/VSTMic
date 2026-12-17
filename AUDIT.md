@@ -22,7 +22,7 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Pending live validation** — test alignment across bypass and restart on continuous speech. Test live capture, mute, endpoint churn and sleep before unattended use.
-- **Still open** — UI hangs, shared-state synchronization and long-duration qualification.
+- **Still open** — tray supervisor hangs, shared-state synchronization and long-duration qualification.
 
 ## Plugin state recovery
 
@@ -33,6 +33,10 @@ Plugin snapshot tests used disposable Effect A and Effect B instances. Both rest
 ## Host configuration recovery
 
 Host saves also validate the staged JSON and retain the previous parseable revision as VSTMic.json.bak. An unreadable primary blocks engine startup. The settings window offers the backup for review, or defaults if neither parses. Save changes explicitly approves the routing. A malformed original is preserved as VSTMic.json.invalid. The backup is validated for format only. An isolated preview with malformed JSON displayed the backup's −5 dB input gain, a review prompt and an enabled Save changes button. Runtime rollback after a failed device or chain change remains open.
+
+## Settings window recovery
+
+Opening an existing window checks its message pump with a bounded wait. A second check follows after two seconds, with a longer grace period during startup. If both fail, the user may discard pending edits and restart the UI. A final check avoids replacing a recovered window. The engine is independent. Verified in an isolated preview with a deliberately unresponsive mock UI. After confirmation the supervisor stayed alive and launched a replacement. No audio engine ran in this test. A stalled supervisor itself still needs separate recovery.
 
 ## Engine retries
 
