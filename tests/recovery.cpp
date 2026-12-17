@@ -23,8 +23,24 @@ int simulate(const wchar_t* name) {
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc == 3) return simulate(argv[1]);
+    if (argc == 3) {
+        if (std::wstring_view(argv[2]) == L"slow") Sleep(5000);
+        return simulate(argv[1]);
+    }
+    auto before = GetTickCount64();
+    {
+        Effect slow(L"slow", L"recovery_test.exe");
+        float dry[]{0.75f, 0.75f};
+        Sleep(50);
+        slow.apply(dry, 1);
+        if (dry[0] != 0.75f || slow.bypassed != 1) return 5;
+    }
+    if (GetTickCount64() - before > 2000) return 6;
     Effect effect(L"mock", L"recovery_test.exe");
+    if (!effect.waitUntilLoaded()) return 7;
+    float dry[]{0.75f, 0.75f};
+    effect.apply(dry, 1, 0);
+    if (dry[0] != 0.75f || effect.bypassed != 1) return 8;
     for (float fault : {-3.f, -1.f, -2.f}) {
         float data[2]{fault, 0.4f};
         auto start = GetTickCount64();

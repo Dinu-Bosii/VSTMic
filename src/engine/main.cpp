@@ -1,4 +1,5 @@
 #include <variant>
+#include <chrono>
 #include "audio/gain.hpp"
 #include "audio/wasapi.hpp"
 #include "audio/pipeline.hpp"
@@ -30,6 +31,10 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         else if (stage.kind == L"compressor") chain.emplace_back(Compressor(p));
         else chain.emplace_back(std::make_unique<Effect>(stage.path, L"VSTMic.Plugin.exe", stage.id));
     }
+    if (probe) for (auto& processor : chain) {
+        if (auto effect = std::get_if<std::unique_ptr<Effect>>(&processor))
+            (*effect)->waitUntilLoaded();
+    }
     Stream input(mic), output(cable);
     ComPtr<IAudioCaptureClient> source;
     ComPtr<IAudioRenderClient> sink;
@@ -54,6 +59,9 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         // Withhold muted samples from latency buffers as well as silencing the cable.
         if (state.mute) std::fill_n(scratch.data(), frames * 2, 0.f);
         if (effects) {
+            // Share a single packet budget across all external effects.
+            using Clock = std::chrono::steady_clock;
+            auto deadline = Clock::now() + std::chrono::milliseconds(10);
             LONG faults = 0;
             for (size_t j = 0; j < chain.size(); ++j) {
                 auto& processor = chain[j];
@@ -63,7 +71,8 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
                 else {
                     auto& effect = std::get<std::unique_ptr<Effect>>(processor);
                     unsigned previous = effect->bypassed;
-                    effect->apply(scratch.data(), frames);
+                    auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
+                    effect->apply(scratch.data(), frames, left.count() > 0 ? DWORD(left.count()) : 0);
                     bool failed = effect->bypassed != previous;
                     if (failed) ++faults;
                     if (index < State::slots) {

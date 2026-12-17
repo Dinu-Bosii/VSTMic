@@ -50,14 +50,14 @@ public:
         process = pi.hProcess;
     }
 
-    bool wait(DWORD timeout) {
-        HANDLE events[]{ipc.ready.value, process};
-        return WaitForMultipleObjects(2, events, FALSE, timeout) == WAIT_OBJECT_0;
+    bool wait(DWORD timeout, HANDLE cancel = nullptr) {
+        HANDLE events[]{ipc.ready.value, process, cancel};
+        return WaitForMultipleObjects(cancel ? 3 : 2, events, FALSE, timeout) == WAIT_OBJECT_0;
     }
 
     bool pending() const { return pendingSince != 0; }
 
-    bool processBlock(float* data, unsigned frames, DWORD timeout) {
+    bool processBlock(float* data, unsigned frames, DWORD timeout, HANDLE cancel = nullptr) {
         // Never overwrite shared input before its matching reply. A late reply
         // belongs to an already bypassed block and must never reach the cable.
         if (pendingSince) {
@@ -76,7 +76,7 @@ public:
         b.frames = frames;
         std::copy_n(data, frames * 2, b.input);
         if (!SetEvent(ipc.request.value)) return false;
-        if (!wait(timeout)) {
+        if (!wait(timeout, cancel)) {
             if (WaitForSingleObject(process, 0) == WAIT_TIMEOUT) pendingSince = GetTickCount64();
             return false;
         }
@@ -106,13 +106,15 @@ class Effect {
     std::unique_ptr<Worker> worker;
     std::atomic<bool> online{false};
     Handle failed{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+    Handle cancel{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    Handle initialized{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     std::jthread manager;
 
     bool load() {
         try {
             worker = std::make_unique<Worker>(path, executable, instance);
             float silence[960]{};
-            if (worker->wait(30000) && worker->processBlock(silence, 480, 2000)) {
+            if (worker->wait(30000, cancel.value) && worker->processBlock(silence, 480, 2000, cancel.value)) {
                 std::wcout << path << L" ready, latency in samples: " << worker->latency() << std::endl;
                 online = true;
                 return true;
@@ -131,26 +133,33 @@ public:
     std::wstring label() const { return std::filesystem::path(path).stem().wstring(); }
     explicit Effect(std::wstring file, std::wstring binary = L"VSTMic.Plugin.exe", std::wstring id = {})
         : path(std::move(file)), executable(std::move(binary)), instance(std::move(id)) {
-        if (!load()) return;
         manager = std::jthread([this](std::stop_token stop) {
-            for (int attempt = 0; attempt < 2; ++attempt) {
-                WaitForSingleObject(failed.value, INFINITE);
-                if (stop.stop_requested()) return;
-                std::wcerr << L"Reloading " << path << L'\n';
-                worker.reset();
-                if (!load()) return;
+            unsigned failures = 0;
+            HANDLE events[]{cancel.value, failed.value};
+            while (!stop.stop_requested()) {
+                bool started = load();
+                SetEvent(initialized.value);
+                if (started) {
+                    auto since = GetTickCount64();
+                    if (WaitForMultipleObjects(2, events, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) return;
+                    if (GetTickCount64() - since >= 60000) failures = 0;
+                    worker.reset();
+                }
+                constexpr DWORD delays[]{0, 1000, 5000, 15000, 60000, 300000};
+                if (WaitForSingleObject(cancel.value, delays[failures]) != WAIT_TIMEOUT) return;
+                if (failures + 1 < std::size(delays)) ++failures;
             }
-            WaitForSingleObject(failed.value, INFINITE);
-            worker.reset();
         });
     }
 
-    void apply(float* samples, unsigned frames) {
-        if (online) {
-            // The DSP thread runs ahead of playback. Leave one 10 ms period
-            // of the 30 ms target in reserve when a worker responds late.
-            constexpr DWORD responseBudgetMs = 20;
-            if (worker->processBlock(samples, frames, responseBudgetMs)) {
+    // Only probes and offline tests wait for initialization.
+    bool waitUntilLoaded() const {
+        return WaitForSingleObject(initialized.value, 33000) == WAIT_OBJECT_0 && online;
+    }
+
+    void apply(float* samples, unsigned frames, DWORD budgetMs = 10) {
+        if (online && budgetMs) {
+            if (worker->processBlock(samples, frames, budgetMs)) {
                 ++processed;
                 return;
             }
@@ -164,7 +173,7 @@ public:
 
     ~Effect() {
         manager.request_stop();
-        SetEvent(failed.value);
+        SetEvent(cancel.value);
     }
 };
 }
