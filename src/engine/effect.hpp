@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin/channel.hpp"
+#include "audio/latency.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -108,7 +109,28 @@ class Effect {
     Handle failed{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
     Handle cancel{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     Handle initialized{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
+    Handle observation{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+    std::unique_ptr<DelayProbe> probe = std::make_unique<DelayProbe>();
+    std::unique_ptr<StageDelay> alignment = std::make_unique<StageDelay>();
+    std::array<float, 2 * Block::limit> dry{};
+    std::atomic<bool> collecting{true};
+    std::atomic<unsigned> delay{0};
+    unsigned cooldown = 0;
+    bool calibrated = false; // manager only
     std::jthread manager;
+
+    bool waitForFailure() {
+        HANDLE events[]{cancel.value, failed.value, observation.value};
+        for (;;) {
+            auto result = WaitForMultipleObjects(3, events, FALSE, INFINITE);
+            if (result == WAIT_OBJECT_0 + 1) return true;
+            if (result != WAIT_OBJECT_0 + 2) return false;
+            if (auto measured = probe->measure()) {
+                delay.store(*measured);
+                calibrated = true;
+            } else collecting.store(true);
+        }
+    }
 
     bool load() {
         try {
@@ -116,6 +138,10 @@ class Effect {
             float silence[960]{};
             if (worker->wait(30000, cancel.value) && worker->processBlock(silence, 480, 2000, cancel.value)) {
                 std::wcout << path << L" ready, latency in samples: " << worker->latency() << std::endl;
+                if (!calibrated) {
+                    const auto reported = worker->latency();
+                    delay.store(reported <= DelayProbe::limit ? reported : 0);
+                }
                 online = true;
                 return true;
             }
@@ -135,13 +161,12 @@ public:
         : path(std::move(file)), executable(std::move(binary)), instance(std::move(id)) {
         manager = std::jthread([this](std::stop_token stop) {
             unsigned failures = 0;
-            HANDLE events[]{cancel.value, failed.value};
             while (!stop.stop_requested()) {
                 bool started = load();
                 SetEvent(initialized.value);
                 if (started) {
                     auto since = GetTickCount64();
-                    if (WaitForMultipleObjects(2, events, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) return;
+                    if (!waitForFailure()) return;
                     if (GetTickCount64() - since >= 60000) failures = 0;
                     worker.reset();
                 }
@@ -170,6 +195,25 @@ public:
         }
         ++bypassed;
         return false;
+    }
+
+    unsigned latency() const { return delay.load(); }
+
+    bool process(float* samples, unsigned frames, DWORD budgetMs) {
+        if (!frames || frames > Block::limit) return false;
+        std::copy_n(samples, 2*frames, dry.data());
+        bool success = apply(samples, frames, budgetMs);
+        if (collecting.load()) {
+            if (!success) probe->reset();
+            else if (cooldown) cooldown -= std::min(frames, cooldown);
+            else if (probe->append(dry.data(), samples, frames)) {
+                collecting.store(false);
+                cooldown = 5 * 48000;
+                SetEvent(observation.value);
+            }
+        }
+        alignment->mix(dry.data(), samples, frames, latency(), success);
+        return success;
     }
 
     ~Effect() {

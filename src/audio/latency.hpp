@@ -1,0 +1,97 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+
+namespace vstmic {
+// A single bounded observation per attempt. DSP fills it, then transfers
+// ownership to the management thread for the expensive correlation search.
+class DelayProbe {
+public:
+    static constexpr unsigned limit = 12000; // 250 ms at 48 kHz
+private:
+    static constexpr unsigned window = 1024;
+    std::array<float, limit + 2*window> input{}, output{};
+    unsigned count = 0;
+
+    std::optional<unsigned> estimate(unsigned start) const {
+        double energy = 0;
+        for (unsigned i = start; i < start + window; ++i) energy += output[i]*output[i];
+        if (energy < 1e-6) return {};
+        double best = 0;
+        unsigned delay = 0;
+        for (unsigned lag = 0; lag <= limit; ++lag) {
+            double dot = 0, power = 0;
+            for (unsigned i = start; i < start + window; ++i) {
+                double x = input[i-lag];
+                dot += x*output[i];
+                power += x*x;
+            }
+            if (power < 1e-6) continue;
+            const double score = std::abs(dot) / std::sqrt(power*energy);
+            if (score > best) { best = score; delay = lag; }
+        }
+        if (best < 0.45) return {};
+        return delay;
+    }
+
+public:
+    void reset() { count = 0; }
+    bool append(const float* dry, const float* wet, unsigned frames) {
+        for (unsigned i = 0; i < frames && count < input.size(); ++i, ++count) {
+            input[count] = dry[2*i];
+            output[count] = wet[2*i];
+        }
+        return count == input.size();
+    }
+    std::optional<unsigned> measure() {
+        auto a = estimate(limit);
+        auto b = a ? estimate(limit + window) : std::nullopt;
+        input.fill(0);
+        output.fill(0);
+        reset();
+        if (!a || !b || std::abs(int(*a) - int(*b)) > 2) return {};
+        return a;
+    }
+};
+
+// Retain input history across worker replacement. The dry signal follows
+// the same timeline while a replacement refills its internal delay.
+class StageDelay {
+    static constexpr unsigned fade = 240; // 5 ms
+    std::array<float, 2 * DelayProbe::limit> history{};
+    unsigned cursor = 0, valid = 0, consecutive = 0, blend = 0;
+    float last[2]{}, correction[2]{};
+    unsigned remaining = 0;
+    bool wasWet = false;
+public:
+    void mix(const float* dry, float* wet, unsigned frames, unsigned delay, bool success) {
+        if (delay > DelayProbe::limit) delay = 0;
+        if (!success) consecutive = 0;
+        for (unsigned i = 0; i < frames; ++i) {
+            const bool usable = success && consecutive >= delay;
+            if (usable && !wasWet) blend = 0;
+            if (!usable && wasWet) remaining = fade;
+            if (success && consecutive < DelayProbe::limit) ++consecutive;
+            if (usable && blend < fade) ++blend;
+            unsigned tap = (cursor + DelayProbe::limit - delay) % DelayProbe::limit;
+            for (unsigned c = 0; c < 2; ++c) {
+                const auto k = 2*i+c;
+                const float aligned = delay && valid >= delay ? history[2*tap+c] : dry[k];
+                history[2*cursor+c] = dry[k];
+                float value = usable ? std::lerp(aligned, wet[k], float(blend)/fade) : aligned;
+                // The worker cannot provide a tail after a crash. Decay the
+                // boundary offset instead of replaying an old output block.
+                if (remaining == fade) correction[c] = last[c] - value;
+                if (remaining) value += correction[c] * (float(remaining)/fade);
+                last[c] = wet[k] = value;
+            }
+            if (remaining) --remaining;
+            wasWet = usable;
+            cursor = (cursor + 1) % DelayProbe::limit;
+            if (valid < DelayProbe::limit) ++valid;
+        }
+    }
+};
+}

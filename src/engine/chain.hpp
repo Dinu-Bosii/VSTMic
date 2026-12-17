@@ -59,7 +59,7 @@ public:
             else {
                 auto& effect = std::get<Plugin>(node.processor);
                 auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-                bool failed = !effect->apply(samples, frames, left.count() > 0 ? DWORD(left.count()) : 0);
+                bool failed = !effect->process(samples, frames, left.count() > 0 ? DWORD(left.count()) : 0);
                 if (failed) ++faults;
                 if (node.slot) {
                     node.slot->editor = effect->editor();

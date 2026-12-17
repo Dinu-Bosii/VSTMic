@@ -23,3 +23,7 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Next critical work** — measure plugin delay across bypass and restart, align wet and dry audio, and validate transitions on continuous speech. The dry path protects playback deadlines but does not compensate for plugin delay. Test live capture, mute, endpoint churn and sleep before unattended use.
 - **Still open** — engine retry exhaustion, UI hangs, snapshot and configuration rollback, shared-state synchronization and long-duration qualification.
+
+## Delay compensation
+
+Each VST3 retains up to 250 ms of stereo input for local failure bypass. The worker manager compares two adjacent 1,024-frame windows against the input history. A match needs correlation of at least 0.45 in both windows and agreement within two frames. Inconclusive observations retry after five seconds of processing. Data stays in memory. Until a match, the reported delay is used within that limit. Longer delays default to zero. A replacement must refill its delay before a 5 ms fade into processed audio. A failed stage decays its last boundary offset over the same interval.

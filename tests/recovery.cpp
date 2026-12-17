@@ -1,5 +1,6 @@
 #include "engine/effect.hpp"
 #include "engine/transport.hpp"
+#include <vector>
 using namespace vstmic;
 
 // Simulate a worker which warms up normally and fails on a sentinel sample.
@@ -91,11 +92,37 @@ int checkRouting() {
     return 0;
 }
 
+int checkDelay() {
+    constexpr unsigned n = 16000, delay = 1694;
+    std::vector<float> dry(2*n), wet(2*n);
+    unsigned seed = 42;
+    for (unsigned i = 0; i < n; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        dry[2*i] = dry[2*i+1] = float(seed >> 8) / 16777216.f - 0.5f;
+        if (i >= delay) wet[2*i] = wet[2*i+1] = dry[2*(i-delay)];
+    }
+    DelayProbe probe;
+    if (!probe.append(dry.data(), wet.data(), n) || probe.measure() != delay) return 21;
+    StageDelay stage;
+    stage.mix(dry.data(), wet.data(), 4000, delay, true);
+    std::fill_n(wet.data()+8000, 8000, 0.f);
+    stage.mix(dry.data()+8000, wet.data()+8000, 4000, delay, false);
+    if (wet[8000] != wet[7998]) return 22;
+    std::fill_n(wet.data()+16000, 2*delay, 0.f);
+    stage.mix(dry.data()+16000, wet.data()+16000, 8000, delay, true);
+    for (unsigned i = 4240; i < n; ++i)
+        if (std::abs(wet[2*i] - dry[2*(i-delay)]) > 0.00001f) return 23;
+    std::fill(dry.begin(), dry.end(), 0.f);
+    probe.append(dry.data(), dry.data(), n);
+    return probe.measure() ? 24 : 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc == 3) {
         if (std::wstring_view(argv[2]) == L"slow") Sleep(5000);
         return simulate(argv[1]);
     }
+    if (auto result = checkDelay()) return result;
     if (auto result = checkRouting()) return result;
     if (auto result = checkContinuity()) return result;
     auto before = GetTickCount64();
