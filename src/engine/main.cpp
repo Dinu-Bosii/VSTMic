@@ -105,6 +105,7 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         if (result == WAIT_TIMEOUT) throw HRESULT_FROM_WIN32(ERROR_TIMEOUT);
         queue->drain([&](float* samples, unsigned n, size_t startFrame) {
             buffer.complete(startFrame, samples, n);
+            InterlockedIncrement(&state.completed);
         });
         capture(source.Get(), [&](const float* samples, unsigned n) {
             while (n) {
@@ -117,6 +118,7 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
                 if (state.mute) std::fill_n(scratch.data(), 2*chunk, 0.f);
                 auto startFrame = buffer.position();
                 buffer.push(scratch.data(), chunk, 2);
+                InterlockedIncrement(&state.captured);
                 if (queue->submit(scratch.data(), chunk, startFrame)) SetEvent(work.handle);
                 else lost += chunk;
                 if (samples) samples += chunk*2;
@@ -130,6 +132,8 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         if (!frames) continue;
         if (frames > Block::limit) throw E_BOUNDS;
         buffer.render(scratch.data(), frames, 2, state.bypass != 0);
+        InterlockedExchange(&state.fallbackFrames, LONG(buffer.fallback));
+        InterlockedExchange(&state.underruns, LONG(buffer.underruns));
         outGain.apply(scratch.data(), frames, state.outputGain);
         for (unsigned i = 0; i < 2*frames; ++i)
             outputWindow = std::max(outputWindow, std::abs(scratch[i]));

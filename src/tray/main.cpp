@@ -73,6 +73,8 @@ class Tray {
         ui = std::make_unique<Handle>(pi.hProcess);
     }
     std::unique_ptr<Handle> job;
+    Progress progress{};
+    unsigned reconcileTicks = 0;
     LONG heartbeat = 0;
     unsigned idleTicks = 0, restarts = 0;
     bool paused = false;
@@ -114,6 +116,11 @@ class Tray {
         state.active = 0;
         state.faults = 0;
         state.heartbeat = 0;
+        progress = {};
+        state.captured = 0;
+        state.completed = 0;
+        state.fallbackFrames = 0;
+        state.underruns = 0;
         state.stop = 0;
         state.test = testing;
         state.inputDb = -96;
@@ -168,8 +175,17 @@ class Tray {
             auto list = endpoints(devices.Get(), flow);
             return std::count_if(list.begin(), list.end(), [&](auto& e) { return e.id == expected || e.name == expected; }) == 1;
         };
-        bool input = available(eCapture, selected.input);
-        bool output = available(eRender, selected.output);
+        bool input, output;
+        try {
+            input = available(eCapture, selected.input);
+            output = available(eRender, selected.output);
+        } catch (HRESULT) {
+            // Device churn can invalidate a collection while it is being read.
+            // Keep a working engine alive until we have a definitive result.
+            if (!child) phase(Phase::deviceError);
+            SetTimer(window, 2, 2000, nullptr);
+            return;
+        }
         if (!input || !output) {
             stop();
             connected = false;
@@ -188,7 +204,13 @@ class Tray {
             return;
         }
         if (testing && GetTickCount() - started > 75000) { PostQuitMessage(1); return; }
-        if (!child) return;
+        if (!child) {
+            if (!paused && !connected && ++reconcileTicks >= 5) {
+                reconcileTicks = 0;
+                refresh();
+            }
+            return;
+        }
         DWORD code;
         if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(child, &code)) {
             if (code == 3 || code == 4) {
@@ -204,7 +226,12 @@ class Tray {
             if (++idleTicks > (state.active ? 5u : 70u)) retry();
             return;
         }
-        state.phase = testing ? Phase::test : Phase::streaming;
+        auto health = progress.sample(state);
+        if (progress.silentTicks >= 3) {
+            retry();
+            return;
+        }
+        state.phase = testing && health == Phase::streaming ? Phase::test : health;
         heartbeat = state.heartbeat;
         idleTicks = 0;
         if (heartbeat > 6000) restarts = 0;
@@ -288,6 +315,14 @@ public:
 
     LRESULT handle(UINT msg, WPARAM w, LPARAM l) {
         if (msg == explorerStarted) Shell_NotifyIconW(NIM_ADD, &icon);
+        else if (msg == WM_POWERBROADCAST && w == PBT_APMRESUMEAUTOMATIC) {
+            stop();
+            paused = false;
+            restarts = 0;
+            phase(Phase::restarting);
+            SetTimer(window, 2, 500, nullptr);
+            return TRUE;
+        }
         else if (msg == devicesChanged) SetTimer(window, 2, 300, nullptr);
         else if (msg == WM_TIMER && w == 2) refresh();
         else if (msg == WM_TIMER && w == 1) tick();

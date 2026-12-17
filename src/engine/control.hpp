@@ -4,7 +4,7 @@
 namespace vstmic {
 enum class Phase : LONG {
     starting, loading, restarting, streaming, disconnectedInput, disconnectedOutput,
-    disconnectedBoth, invalidSettings, duplicate, stopped, stalled, preview, test
+    disconnectedBoth, invalidSettings, duplicate, stopped, stalled, preview, test, captureStalled, dryFallback, deviceError
 };
 
 struct State {
@@ -14,6 +14,26 @@ struct State {
     static constexpr size_t slots = 256;
     struct Meter { volatile LONG db, editor, fault; } stage[slots];
     volatile Phase phase;
+    volatile LONG captured, completed, fallbackFrames, underruns;
+};
+
+// Sample once per supervisor tick. Packet progress is independent of audio level.
+struct Progress {
+    LONG captured{}, completed{}, fallback{}, underruns{};
+    unsigned silentTicks{};
+    Phase sample(State& state) {
+        auto read = [](volatile LONG& counter) { return InterlockedCompareExchange(&counter, 0, 0); };
+        LONG input = read(state.captured), dsp = read(state.completed);
+        LONG dry = read(state.fallbackFrames), gaps = read(state.underruns);
+        silentTicks = input == captured ? silentTicks + 1 : 0;
+        bool late = dsp == completed || dry != fallback || gaps != underruns;
+        captured = input;
+        completed = dsp;
+        fallback = dry;
+        underruns = gaps;
+        if (silentTicks) return Phase::captureStalled;
+        return late && !state.bypass && !state.mute ? Phase::dryFallback : Phase::streaming;
+    }
 };
 
 struct Status {
@@ -35,6 +55,9 @@ inline Status audioStatus(const State& state) {
     case Phase::duplicate: return {L"Another audio engine is running", error};
     case Phase::stopped: return {L"Audio stopped. Restart from the tray", error};
     case Phase::stalled: return {L"Audio engine unresponsive", error};
+    case Phase::captureStalled: return {L"Input stream stalled", error};
+    case Phase::dryFallback: return {L"Processing delayed · check audio", pending};
+    case Phase::deviceError: return {L"Audio devices unavailable · retrying", error};
     case Phase::preview: return {L"Preview · audio off", info};
     case Phase::test: return {L"Silent audio test", info};
     case Phase::streaming: break;

@@ -10,6 +10,22 @@ int main() {
         return status.text == label && status.rgb == color;
     };
     constexpr DWORD red = 0xf57373, amber = 0xf6b15c, blue = 0x8dbbf7;
+    Progress monitor{};
+    if (monitor.sample(state) != Phase::captureStalled) return 12;
+    state.captured = 1;
+    if (monitor.sample(state) != Phase::dryFallback) return 13;
+    state.captured = 2;
+    state.completed = 1;
+    if (monitor.sample(state) != Phase::streaming) return 14;
+    state.captured = 3;
+    state.completed = 2;
+    state.fallbackFrames = 480;
+    if (monitor.sample(state) != Phase::dryFallback) return 15;
+    for (int i = 0; i < 3; ++i) {
+        state.heartbeat = i+1;
+        if (monitor.sample(state) != Phase::captureStalled) return 16;
+    }
+    if (monitor.silentTicks != 3) return 17;
     if (!matches(Phase::starting, L"Checking audio devices", blue)) return 1;
     if (!matches(Phase::streaming, L"Starting audio", blue)) return 2;
     state.active = 1;
