@@ -5,6 +5,12 @@
 
 // Both WASAPI clients are serviced by one thread. Keep only recent mono frames.
 class Buffer {
+    static constexpr unsigned maxDelay = 24000; // 500 ms across all stages
+    static constexpr unsigned fade = 240;
+    std::array<float, 4800 + maxDelay> history{};
+    std::array<unsigned, 4800> latency{};
+    unsigned previousDelay = 0, mix = fade;
+    bool started = false;
     std::array<float, 4800> data{};
     std::array<float, 4800> wet{};
     std::array<bool, 4800> ready{};
@@ -22,12 +28,13 @@ public:
 
     // Only the I/O thread touches this ring. Never splice a late packet into
     // audio already played, or let a wrapped slot accept an old result.
-    bool complete(size_t start, const float* stereo, size_t frames) {
+    bool complete(size_t start, const float* stereo, size_t frames, unsigned delay = 0) {
         const auto age = written - start;
         if (age > count || age < frames) return false;
         for (size_t i = 0; i < frames; ++i) {
             auto slot = (start + i) % data.size();
             float sample = stereo[2*i]*0.5f + stereo[2*i+1]*0.5f;
+            latency[slot] = delay <= maxDelay ? delay : 0;
             wet[slot] = sample;
             ready[slot] = std::isfinite(sample);
         }
@@ -46,6 +53,7 @@ public:
                 --count;
                 ++drops;
             }
+            history[written % history.size()] = sample;
             auto slot = written++ % data.size();
             data[slot] = sample;
             ready[slot] = false;
@@ -62,14 +70,29 @@ public:
             float sample = 0;
             if (primed && count < 2) {
                 primed = false;
+                started = false;
                 phase = 0;
                 ++underruns;
             }
             if (primed) {
                 auto next = (read + 1) % data.size();
                 if (!bypass && !ready[read]) ++fallback;
-                auto value = [&](size_t i) { return !bypass && ready[i] ? wet[i] : data[i]; };
-                sample = std::lerp(value(read), value(next), float(phase));
+                if (ready[read]) previousDelay = latency[read];
+                // Match the source frame of the processed packet, including
+                // when the next packet is missing or the ring has wrapped.
+                const size_t frame = written - count;
+                if (!started) mix = bypass || !ready[read] ? 0 : fade;
+                started = true;
+                if (!ready[read]) mix = 0;
+                else if (bypass && mix) --mix;
+                else if (!bypass && mix < fade) ++mix;
+                auto value = [&](size_t i, size_t position) {
+                    const unsigned delay = ready[i] ? latency[i] : previousDelay;
+                    const float dry = delay && position >= delay ?
+                        history[(position - delay) % history.size()] : data[i];
+                    return ready[i] ? std::lerp(dry, wet[i], float(mix)/fade) : dry;
+                };
+                sample = std::lerp(value(read, frame), value(next, frame + 1), float(phase));
                 phase += step;
                 const auto advance = size_t(phase);
                 phase -= advance;

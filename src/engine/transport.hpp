@@ -46,8 +46,8 @@ public:
     }
 
     void drain() {
-        queue.drain([&](const float* samples, unsigned n, size_t start) {
-            if (!buffer.complete(start, samples, n)) expired += n;
+        queue.drain([&](const float* samples, unsigned n, size_t start, unsigned latency) {
+            if (!buffer.complete(start, samples, n, latency)) expired += n;
             InterlockedIncrement(&state.completed);
         });
     }

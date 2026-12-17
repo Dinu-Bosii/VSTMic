@@ -11,7 +11,7 @@ class DelayProbe {
 public:
     static constexpr unsigned limit = 12000; // 250 ms at 48 kHz
 private:
-    static constexpr unsigned window = 1024;
+    static constexpr unsigned window = 2048;
     std::array<float, limit + 2*window> input{}, output{};
     unsigned count = 0;
 
@@ -20,6 +20,7 @@ private:
         for (unsigned i = start; i < start + window; ++i) energy += output[i]*output[i];
         if (energy < 1e-6) return {};
         double best = 0;
+        std::array<float, limit+1> scores{};
         unsigned delay = 0;
         for (unsigned lag = 0; lag <= limit; ++lag) {
             double dot = 0, power = 0;
@@ -30,9 +31,13 @@ private:
             }
             if (power < 1e-6) continue;
             const double score = std::abs(dot) / std::sqrt(power*energy);
+            scores[lag] = float(score);
             if (score > best) { best = score; delay = lag; }
         }
-        if (best < 0.45) return {};
+        // Reject multiple equally plausible lags (tones or constant output).
+        if (best < 0.4) return {};
+        for (unsigned lag = 0; lag <= limit; ++lag)
+            if (std::abs(int(delay)-int(lag)) > 8 && scores[lag] > best - 0.03) return {};
         return delay;
     }
 
@@ -51,7 +56,7 @@ public:
         input.fill(0);
         output.fill(0);
         reset();
-        if (!a || !b || std::abs(int(*a) - int(*b)) > 2) return {};
+        if (!a || !b || std::abs(int(*a) - int(*b)) > 4) return {};
         return a;
     }
 };

@@ -46,11 +46,12 @@ public:
             if (auto plugin = std::get_if<Plugin>(&node.processor)) (*plugin)->waitUntilLoaded();
     }
 
-    void process(float* samples, unsigned frames) {
+    unsigned process(float* samples, unsigned frames) {
         using Clock = std::chrono::steady_clock;
         const auto deadline = Clock::now() + std::chrono::milliseconds(10);
         if (state.mute) std::fill_n(samples, frames * 2, 0.f);
         LONG faults = 0;
+        unsigned latency = 0;
         meterFrames += frames;
         const bool publish = meterFrames >= PeakMeter::interval;
         for (auto& node : nodes) {
@@ -60,6 +61,7 @@ public:
                 auto& effect = std::get<Plugin>(node.processor);
                 auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
                 bool failed = !effect->process(samples, frames, left.count() > 0 ? DWORD(left.count()) : 0);
+                latency += effect->latency();
                 if (failed) ++faults;
                 if (node.slot) {
                     node.slot->editor = effect->editor();
@@ -72,6 +74,7 @@ public:
             }
         }
         state.faults = faults;
+        return latency;
         if (publish) meterFrames = 0;
     }
 

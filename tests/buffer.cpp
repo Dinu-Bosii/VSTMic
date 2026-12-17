@@ -7,7 +7,13 @@ int main() {
     timeline.render(out, 1, 2);
     if (out[0] != 2 || timeline.complete(0, wet, 4)) return 6;
     timeline.render(out, 1, 2, true);
-    if (out[0] != 1) return 7;
+    if (out[0] >= 2 || out[0] <= 1) return 7; // bypass fade has started
+    Buffer delayed(5);
+    float frames[10]{1,1,2,2,3,3,4,4,5,5};
+    delayed.push(frames, 5, 2);
+    if (!delayed.complete(0, frames, 2, 2)) return 8;
+    delayed.render(out, 4, 2);
+    if (out[4] != 1 || out[6] != 2 || delayed.fallback != 2) return 9;
     Buffer b;
     float samples[1920]{};
     for (int i = 0; i < 960; ++i) samples[2*i] = 0.5f;

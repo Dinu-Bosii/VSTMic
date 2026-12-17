@@ -47,6 +47,7 @@ int checkContinuity() {
             WaitForSingleObject(release.value, 1000);
             first.apply(packet.data(), n);
             second.apply(packet.data(), n);
+            return 0u;
         });
     });
     if (WaitForSingleObject(entered.value, 1000) != WAIT_OBJECT_0) return 11;
@@ -78,6 +79,7 @@ int checkRouting() {
         audio.submit(samples, 480, [] {});
         if (!audio.processOne([](auto& data, unsigned n) {
             for (unsigned j = 0; j < 2*n; ++j) data[j] *= 2;
+            return 0u;
         })) return 17;
         audio.drain();
     }
@@ -86,14 +88,14 @@ int checkRouting() {
     if (std::abs(wet[958] - 0.02f) > 0.0001f) return 18;
     state.bypass = 1;
     auto dry = audio.render(480);
-    if (std::abs(dry[0] - 0.01f) > 0.0001f) return 19;
+    if (std::abs(dry[958] - 0.01f) > 0.0001f) return 19;
     auto muted = audio.render(240);
     if (muted[478] != 0 || state.fallbackFrames || state.underruns) return 20;
     return 0;
 }
 
 int checkDelay() {
-    constexpr unsigned n = 16000, delay = 1694;
+    constexpr unsigned n = 18000, delay = 1694;
     std::vector<float> dry(2*n), wet(2*n);
     unsigned seed = 42;
     for (unsigned i = 0; i < n; ++i) {
@@ -114,10 +116,39 @@ int checkDelay() {
         if (std::abs(wet[2*i] - dry[2*(i-delay)]) > 0.00001f) return 23;
     std::fill(dry.begin(), dry.end(), 0.f);
     probe.append(dry.data(), dry.data(), n);
-    return probe.measure() ? 24 : 0;
+    if (probe.measure()) return 24;
+    std::fill(dry.begin(), dry.end(), 0.2f);
+    probe.append(dry.data(), dry.data(), n);
+    return probe.measure() ? 27 : 0;
+}
+
+// Opt-in real module timing check. No instance ID, snapshots or WASAPI.
+int measure(const wchar_t* module) {
+    Worker worker(module, L"VSTMic.Plugin.exe");
+    if (!worker.wait(30000)) return 25;
+    std::wcout << module << L" reports " << worker.latency() << L" frames\n";
+    DelayProbe probe;
+    unsigned seed = 42;
+    for (unsigned block = 0; block < 102; ++block) {
+        float dry[960], wet[960];
+        for (unsigned i = 0; i < 480; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const auto x = 0.18f * (float(seed >> 8)/16777216.f - 0.5f);
+            dry[2*i] = dry[2*i+1] = x + 0.04f * std::sin(0.03f * (480*block+i));
+        }
+        std::copy_n(dry, 960, wet);
+        if (!worker.processBlock(wet, 480, 2000)) return 26;
+        if (probe.append(dry, wet, 480)) {
+            auto result = probe.measure();
+            if (result) std::wcout << L"Measured " << *result << L" frames\n";
+            else std::wcout << L"Inconclusive\n";
+        }
+    }
+    return 0;
 }
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 3 && std::wstring_view(argv[1]) == L"--measure") return measure(argv[2]);
     if (argc == 3) {
         if (std::wstring_view(argv[2]) == L"slow") Sleep(5000);
         return simulate(argv[1]);

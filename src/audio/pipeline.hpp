@@ -10,7 +10,7 @@ namespace vstmic {
 template<size_t MaxFrames, size_t Capacity = 8>
 class Pipeline {
     struct Packet {
-        unsigned frames;
+        unsigned frames, latency;
         size_t start;
         std::array<float, 2 * MaxFrames> samples;
     };
@@ -39,7 +39,7 @@ public:
         const auto n = completed.load(std::memory_order_relaxed);
         if (n == submitted.load(std::memory_order_acquire)) return false;
         auto& packet = packets[n % Capacity];
-        process(packet.samples, packet.frames);
+        packet.latency = process(packet.samples, packet.frames);
         completed.store(n+1, std::memory_order_release);
         return true;
     }
@@ -49,7 +49,7 @@ public:
         const auto end = completed.load(std::memory_order_acquire);
         while (consumed != end) {
             auto& packet = packets[consumed++ % Capacity];
-            receive(packet.samples.data(), packet.frames, packet.start);
+            receive(packet.samples.data(), packet.frames, packet.start, packet.latency);
         }
     }
 };

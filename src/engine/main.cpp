@@ -25,7 +25,7 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
 
     unsigned blocks = 0;
     Event work;
-    auto process = [&](auto& packet, unsigned frames) { chain.process(packet.data(), frames); };
+    auto process = [&](auto& packet, unsigned frames) { return chain.process(packet.data(), frames); };
     std::jthread dsp([&](std::stop_token stop) {
         AudioPriority dspPriority;
         while (!stop.stop_requested()) {
