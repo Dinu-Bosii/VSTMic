@@ -1,7 +1,6 @@
 #include "engine/chain.hpp"
-#include "audio/gain.hpp"
+#include "engine/transport.hpp"
 #include "audio/wasapi.hpp"
-#include "audio/pipeline.hpp"
 using namespace vstmic;
 
 HANDLE stopEvent;
@@ -17,29 +16,22 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     ComPtr<IAudioRenderClient> sink;
     check(input.client->GetService(IID_PPV_ARGS(&source)));
     check(output.client->GetService(IID_PPV_ARGS(&sink)));
-    Buffer buffer{1440};
+    auto audio = std::make_unique<AudioTransport>(state);
     AudioPriority priority;
 
     HANDLE events[]{stopEvent, input.ready.handle, output.ready.handle};
     std::wcout << (probe ? L"Testing locally with silent cable output.\n" :
                            L"Routing to selected output. Ctrl+C stops.\n");
 
-    Gain inGain, outGain;
-    float peak = 0, resultPeak = 0;
-    PeakMeter inputWindow, outputWindow;
-    unsigned renderFrames = 0;
     unsigned blocks = 0;
-    auto queue = std::make_unique<Pipeline<Block::limit>>();
     Event work;
     auto process = [&](auto& packet, unsigned frames) { chain.process(packet.data(), frames); };
     std::jthread dsp([&](std::stop_token stop) {
         AudioPriority dspPriority;
         while (!stop.stop_requested()) {
-            if (!queue->processOne(process)) WaitForSingleObject(work.handle, 50);
+            if (!audio->processOne(process)) WaitForSingleObject(work.handle, 50);
         }
     });
-    std::array<float, Block::limit * 2> scratch{};
-    unsigned lost = 0;
     check(input.client->Start());
     check(output.client->Start());
     const auto start = GetTickCount64();
@@ -50,50 +42,20 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         if (result == WAIT_OBJECT_0) break;
         if (result == WAIT_FAILED) throw HRESULT_FROM_WIN32(GetLastError());
         if (result == WAIT_TIMEOUT) throw HRESULT_FROM_WIN32(ERROR_TIMEOUT);
-        queue->drain([&](float* samples, unsigned n, size_t startFrame) {
-            buffer.complete(startFrame, samples, n);
-            InterlockedIncrement(&state.completed);
-        });
+        audio->drain();
         capture(source.Get(), [&](const float* samples, unsigned n) {
-            while (n) {
-                unsigned chunk = std::min(n, Block::limit);
-                if (samples) std::copy_n(samples, 2*chunk, scratch.data());
-                else std::fill_n(scratch.data(), 2*chunk, 0.f);
-                inGain.apply(scratch.data(), chunk, state.inputGain);
-                inputWindow.observe(scratch.data(), chunk);
-                if (state.mute) std::fill_n(scratch.data(), 2*chunk, 0.f);
-                auto startFrame = buffer.position();
-                buffer.push(scratch.data(), chunk, 2);
-                InterlockedIncrement(&state.captured);
-                if (queue->submit(scratch.data(), chunk, startFrame)) SetEvent(work.handle);
-                else lost += chunk;
-                if (samples) samples += chunk*2;
-                n -= chunk;
-            }
+            audio->submit(samples, n, [&] { SetEvent(work.handle); });
         });
         if (result != WAIT_OBJECT_0 + 2) continue;
         UINT32 padding;
         check(output.client->GetCurrentPadding(&padding));
         UINT32 frames = output.capacity - padding;
         if (!frames) continue;
-        if (frames > Block::limit) throw E_BOUNDS;
-        buffer.render(scratch.data(), frames, 2, state.bypass != 0);
-        InterlockedExchange(&state.fallbackFrames, LONG(buffer.fallback));
-        InterlockedExchange(&state.underruns, LONG(buffer.underruns));
-        outGain.apply(scratch.data(), frames, state.outputGain);
-        outputWindow.observe(scratch.data(), frames);
-        peak = std::max(peak, inputWindow.amplitude());
-        resultPeak = std::max(resultPeak, outputWindow.amplitude());
-        renderFrames += frames;
-        if (renderFrames >= PeakMeter::interval) {
-            state.inputDb = inputWindow.readAndResetDb();
-            state.outputDb = outputWindow.readAndResetDb();
-            renderFrames = 0;
-        }
+        auto samples = audio->render(frames);
         BYTE* bytes;
         check(sink->GetBuffer(frames, &bytes));
         const bool silent = probe || state.test || state.mute || state.stop;
-        if (!silent) std::copy_n(scratch.data(), frames * 2, reinterpret_cast<float*>(bytes));
+        if (!silent) std::copy_n(samples, frames * 2, reinterpret_cast<float*>(bytes));
         check(sink->ReleaseBuffer(frames, silent ? AUDCLNT_BUFFERFLAGS_SILENT : 0));
         state.active = 1;
         state.heartbeat = LONG(++blocks);
@@ -101,11 +63,13 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     dsp.request_stop();
     SetEvent(work.handle);
     dsp.join();
-    std::wcout << L"Dry fallback frames: " << buffer.fallback << L", DSP queue drops: " << lost << L" frames. ";
-    std::wcout << L"Underruns: " << buffer.underruns << L", dropped frames: " << buffer.drops << L'\n';
-    std::wcout << L"Blocks: " << blocks << L", input peak: " << peak << L", output peak: " << resultPeak << L'\n';
-    bool ok = !lost && blocks && peak > 0 && resultPeak > 0 && !buffer.underruns && !buffer.drops && !buffer.fallback;
-    ok = chain.report() && ok;
+    const auto stats = audio->stats();
+    std::wcout << L"Dry fallback frames: " << stats.fallback << L", DSP queue drops: " << stats.lost
+               << L", expired frames: " << stats.expired << L'\n';
+    std::wcout << L"Underruns: " << stats.underruns << L", dropped frames: " << stats.drops << L'\n';
+    std::wcout << L"Blocks: " << blocks << L", input peak: " << stats.inputPeak
+               << L", output peak: " << stats.outputPeak << L'\n';
+    bool ok = chain.report() && blocks && stats.healthy();
     return probe && !ok ? 2 : 0;
 }
 

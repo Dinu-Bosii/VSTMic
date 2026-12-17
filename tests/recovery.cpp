@@ -1,6 +1,5 @@
 #include "engine/effect.hpp"
-#include "audio/pipeline.hpp"
-#include "audio/buffer.hpp"
+#include "engine/transport.hpp"
 using namespace vstmic;
 
 // Simulate a worker which warms up normally and fails on a sentinel sample.
@@ -29,19 +28,20 @@ int simulate(const wchar_t* name) {
 int checkContinuity() {
     Effect first(L"mock", L"recovery_test.exe"), second(L"mock", L"recovery_test.exe");
     if (!first.waitUntilLoaded() || !second.waitUntilLoaded()) return 9;
-    Pipeline<480> queue;
-    Buffer ring(1440);
-    float samples[960], rendered[960];
+    State state{};
+    AudioTransport audio(state);
+    float samples[960];
+    unsigned submitted = 0;
     for (int i = 0; i < 3; ++i) {
         std::fill_n(samples, 960, i == 0 ? -2.f : 0.125f);
-        if (!queue.submit(samples, 480, ring.position())) return 10;
-        ring.push(samples, 480, 2);
+        audio.submit(samples, 480, [&] { ++submitted; });
     }
+    if (submitted != 3 || state.captured != 3) return 10;
     // Render while the submitted packet still belongs to DSP.
     Handle entered(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     Handle release(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::jthread dsp([&] {
-        queue.processOne([&](auto& packet, unsigned n) {
+        audio.processOne([&](auto& packet, unsigned n) {
             SetEvent(entered.value);
             WaitForSingleObject(release.value, 1000);
             first.apply(packet.data(), n);
@@ -49,20 +49,45 @@ int checkContinuity() {
         });
     });
     if (WaitForSingleObject(entered.value, 1000) != WAIT_OBJECT_0) return 11;
-    ring.render(rendered, 480, 2);
+    auto rendered = audio.render(480);
     SetEvent(release.value);
     dsp.join();
     if (first.bypassed != 1 || second.bypassed != 1) return 12;
-    if (ring.fallback != 480 || ring.underruns) return 13;
-    for (float sample : rendered) if (sample != -2.f) return 14;
-    bool discarded = false;
-    queue.drain([&](float* data, unsigned n, size_t start) {
-        discarded = !ring.complete(start, data, n);
-    });
-    if (!discarded) return 15;
-    ring.push(samples, 480, 2);
-    ring.render(rendered, 480, 2);
-    for (float sample : rendered) if (sample != 0.125f) return 16;
+    if (state.fallbackFrames != 480 || state.underruns) return 13;
+    for (unsigned i = 0; i < 960; ++i) if (rendered[i] != -2.f) return 14;
+    audio.drain();
+    if (audio.stats().expired != 480 || state.completed != 1) return 15;
+    audio.submit(samples, 480, [] {});
+    rendered = audio.render(480);
+    for (unsigned i = 0; i < 960; ++i) if (rendered[i] != 0.125f) return 16;
+    return 0;
+}
+
+// Three 10 ms packets prime the output buffer. Verify that gain is
+// applied on both paths and muted input cannot leak back after unmuting.
+int checkRouting() {
+    State state{};
+    AudioTransport audio(state);
+    float samples[960];
+    std::fill_n(samples, 960, 1.f);
+    state.inputGain = -200;
+    state.outputGain = -200;
+    for (int i = 0; i < 3; ++i) {
+        state.mute = i == 2;
+        audio.submit(samples, 480, [] {});
+        if (!audio.processOne([](auto& data, unsigned n) {
+            for (unsigned j = 0; j < 2*n; ++j) data[j] *= 2;
+        })) return 17;
+        audio.drain();
+    }
+    state.mute = 0;
+    auto wet = audio.render(480);
+    if (std::abs(wet[958] - 0.02f) > 0.0001f) return 18;
+    state.bypass = 1;
+    auto dry = audio.render(480);
+    if (std::abs(dry[0] - 0.01f) > 0.0001f) return 19;
+    auto muted = audio.render(240);
+    if (muted[478] != 0 || state.fallbackFrames || state.underruns) return 20;
     return 0;
 }
 
@@ -71,6 +96,7 @@ int wmain(int argc, wchar_t** argv) {
         if (std::wstring_view(argv[2]) == L"slow") Sleep(5000);
         return simulate(argv[1]);
     }
+    if (auto result = checkRouting()) return result;
     if (auto result = checkContinuity()) return result;
     auto before = GetTickCount64();
     {
