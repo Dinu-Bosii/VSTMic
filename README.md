@@ -48,7 +48,7 @@ The first save migrates legacy settings into **VSTMic.json** next to the executa
 | releaseMs | 120 | 5 to 2000 ms |
 | makeupDb | 0 | -24 to 18 dB |
 
-Missing keys use defaults. An invalid known value stops startup until corrected. Check output levels after increasing makeup gain. There is no final limiter.
+Missing keys use defaults. Invalid settings prevent automatic routing. Review the previous configuration offered in the settings window and select **Save changes** to activate it. If no valid backup exists, the window offers defaults. Check output levels after increasing makeup gain. There is no final limiter.
 
 ## Build and test
 

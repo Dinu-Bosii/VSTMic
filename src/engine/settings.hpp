@@ -95,15 +95,59 @@ inline Session parseSettings(std::string_view text) {
     return s;
 }
 
-inline Session loadSettings() {
+inline std::filesystem::path settingsPath() {
     wchar_t exe[32768]{};
     GetModuleFileNameW(nullptr, exe, 32768);
-    auto path = std::filesystem::path(exe).parent_path() / L"VSTMic.json";
-    if (!std::filesystem::exists(path)) return parseSettings("{}");
+    return std::filesystem::path(exe).parent_path() / L"VSTMic.json";
+}
+
+inline Session readSettings(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) throw std::runtime_error("Cannot open VSTMic.json");
     std::string text(std::istreambuf_iterator<char>{file}, {});
     if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
     return parseSettings(text);
+}
+
+inline Session loadSettings(const std::filesystem::path& path = settingsPath()) {
+    if (!std::filesystem::exists(path) && !std::filesystem::exists(path.wstring() + L".bak"))
+        return parseSettings("{}");
+    return readSettings(path);
+}
+
+// Recovery is a draft. Only the settings window can approve a routing change.
+inline Session reviewSettings(const std::filesystem::path& path, bool& recovery) {
+    recovery = false;
+    try { return loadSettings(path); }
+    catch (const std::runtime_error&) {
+        recovery = true;
+        return readSettings(path.wstring() + L".bak");
+    }
+}
+
+inline void saveSettings(const std::filesystem::path& path, const std::string& text) {
+    parseSettings(text);
+    const auto temp = path.wstring() + L".tmp";
+    const auto backup = path.wstring() + L".bak";
+    constexpr DWORD flags = MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH;
+    std::ofstream out(std::filesystem::path(temp), std::ios::binary | std::ios::trunc);
+    out << text << '\n';
+    out.close();
+    if (!out) throw std::runtime_error("Cannot write settings");
+    readSettings(temp);
+    if (std::filesystem::exists(path)) {
+        auto staging = backup + L".tmp";
+        if (!CopyFileW(path.c_str(), staging.c_str(), FALSE))
+            throw std::runtime_error("Cannot stage settings backup");
+        bool valid = true;
+        try { readSettings(staging); }
+        catch (const std::runtime_error&) { valid = false; }
+        // Keep a malformed original for diagnosis without displacing a valid backup.
+        auto target = valid ? backup : path.wstring() + L".invalid";
+        if (!MoveFileExW(staging.c_str(), target.c_str(), flags))
+            throw std::runtime_error("Cannot preserve previous settings");
+    }
+    if (!MoveFileExW(temp.c_str(), path.c_str(), flags))
+        throw std::runtime_error("Cannot replace settings");
 }
 }

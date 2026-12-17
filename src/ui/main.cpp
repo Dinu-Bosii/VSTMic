@@ -181,12 +181,13 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     }
 
     std::string savedText;
+    bool recovering = false, usingDefaults = false;
     bool needsCheck = true;
     void updateSave() {
         if (!needsCheck) return;
         needsCheck = false;
         auto button = get<Button>(L"Apply");
-        try { button.IsEnabled(serialize() != savedText); }
+        try { button.IsEnabled(recovering || serialize() != savedText); }
         catch (...) { button.IsEnabled(true); }
     }
 
@@ -200,18 +201,13 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
 
     bool save() {
         auto text = serialize();
-        wchar_t exe[32768]{};
-        GetModuleFileNameW(nullptr, exe, 32768);
-        auto file = std::filesystem::path(exe).parent_path() / L"VSTMic.json";
-        auto temp = file;
-        temp += L".tmp";
-        std::ofstream out(temp, std::ios::binary);
-        out << text << '\n';
-        out.close();
-        if (!out || !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            throw hresult_error(E_FAIL);
+        vstmic::saveSettings(vstmic::settingsPath(), text);
+        if (recovering && control && !control->state->test) {
+            control->state->inputGain = LONG(std::lround(get<Slider>(L"MicGain").Value() * 10));
+            control->state->outputGain = LONG(std::lround(get<Slider>(L"CableGain").Value() * 10));
+        }
         auto next = routingKey();
-        if (routing == next && control && control->state->active) return false;
+        if (!recovering && routing == next && control && control->state->active) return false;
         if (!PostMessageW(tray, WM_APP + 4, 0, 0)) throw hresult_error(E_FAIL);
         routing = next;
         return true;
@@ -219,16 +215,16 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
 
     void bind() {
         vstmic::Session s;
-        try { s = vstmic::loadSettings(); }
-        catch (...) { s = vstmic::parseSettings("{}"); notifyError(L"Invalid settings. Showing defaults."); }
+        try { s = vstmic::reviewSettings(vstmic::settingsPath(), recovering); }
+        catch (...) { recovering = usingDefaults = true; s = vstmic::parseSettings("{}"); }
         stages = s.stages;
         syncRows();
         auto bindGain = [&](const wchar_t* name, double saved, volatile LONG* shared) {
             auto slider = get<Slider>(name);
-            slider.Value(shared ? *shared / 10. : saved);
+            slider.Value(shared && !recovering ? *shared / 10. : saved);
             slider.ValueChanged([this, shared](auto const& sender, auto&&) {
                 needsCheck = true;
-                if (shared) *shared = LONG(std::lround(sender.template as<Slider>().Value() * 10));
+                if (shared && !recovering) *shared = LONG(std::lround(sender.template as<Slider>().Value() * 10));
             });
         };
         bindGain(L"MicGain", s.inputGain, control && !control->state->test ? &control->state->inputGain : nullptr);
@@ -254,12 +250,14 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         get<Button>(L"Apply").Click([this](auto&&, auto&&) {
             try {
                 save();
+                recovering = usingDefaults = false;
                 syncRows();
                 savedText = serialize();
                 needsCheck = true;
                 updateSave();
                 notifyError(L"");
-            } catch (...) { notifyError(L"Check devices, feedback loops and effect values."); }
+            } catch (const std::runtime_error&) { notifyError(L"Could not save settings. Check the configuration folder."); }
+            catch (...) { notifyError(L"Check devices, feedback loops and effect values."); }
         });
         using Primitives::ToggleButton;
         get<ToggleButton>(L"Mute").Click([](auto&&, auto&&) {
@@ -269,7 +267,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             if (control) control->state->bypass = !control->state->bypass;
         });
         if (testing) {
-            if (!rows.empty()) {
+            if (!recovering && !rows.empty()) {
                 auto toggle = rows[0].FindName(L"Power").as<ToggleButton>();
                 bool originalPower = toggle.IsChecked().Value();
                 toggle.IsChecked(!originalPower);
@@ -350,6 +348,9 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 editors.at(i).IsEnabled(slot && state.active && slot->editor);
         }
         auto status = vstmic::audioStatus(state);
+        if (recovering)
+            status = {usingDefaults ? L"Invalid settings · review defaults before saving" :
+                                      L"Review backup routing before saving", 0xf6b15c};
         if (GetTickCount64() < errorUntil && !errorText.empty())
             status = {errorText.c_str(), 0xf57373};
         if (lastColor != status.rgb) {

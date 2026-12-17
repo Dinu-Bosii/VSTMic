@@ -22,13 +22,17 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Pending live validation** — test alignment across bypass and restart on continuous speech. Test live capture, mute, endpoint churn and sleep before unattended use.
-- **Still open** — UI hangs, configuration rollback, shared-state synchronization and long-duration qualification.
+- **Still open** — UI hangs, shared-state synchronization and long-duration qualification.
 
 ## Plugin state recovery
 
-New snapshots include an integrity checksum. Legacy snapshots remain readable. A successful replacement retains one previous revision. A damaged primary can fall back to that revision without overwriting it on the next save. A failed restore disables writes for that instance. Losing a previously saved processor or controller stream rejects the new save. The tray and status bar surface backup use and persistence errors. Configuration rollback is separate and remains open.
+New snapshots include an integrity checksum. Legacy snapshots remain readable. A successful replacement retains one previous revision. A damaged primary can fall back to that revision without overwriting it on the next save. A failed restore disables writes for that instance. Losing a previously saved processor or controller stream rejects the new save. The tray and status bar surface backup use and persistence errors.
 
-Verified with disposable Effect A and Effect B instances. Both restored an edited controller parameter after checksum corruption of the primary file. Both rejected restoration and further writes after the backup was also corrupted. This did not test a power interruption or every plugin parameter.
+Plugin snapshot tests used disposable Effect A and Effect B instances. Both restored an edited controller parameter after checksum corruption of the primary file. Both rejected restoration and further writes after the backup was also corrupted. This did not test a power interruption or every plugin parameter.
+
+## Host configuration recovery
+
+Host saves also validate the staged JSON and retain the previous parseable revision as VSTMic.json.bak. An unreadable primary blocks engine startup. The settings window offers the backup for review, or defaults if neither parses. Save changes explicitly approves the routing. A malformed original is preserved as VSTMic.json.invalid. The backup is validated for format only. An isolated preview with malformed JSON displayed the backup's −5 dB input gain, a review prompt and an enabled Save changes button. Runtime rollback after a failed device or chain change remains open.
 
 ## Engine retries
 

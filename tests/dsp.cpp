@@ -62,6 +62,25 @@ int main() {
     state.mute = 1;
     for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
     if (samples[1] != 0 || state.stage[1].db != -96) return 12;
+    auto path = std::filesystem::temp_directory_path() /
+        (L"vstmic-settings-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+         std::to_wstring(GetTickCount64()) + L".json");
+    auto first = R"({"input":"A","output":"B","chain":[],"inputGain":-5})";
+    auto second = R"({"input":"C","output":"D","chain":[]})";
+    saveSettings(path, first);
+    saveSettings(path, second);
+    bool recovery = false;
+    if (reviewSettings(path, recovery).input != L"C" || recovery) return 13;
+    std::ofstream(path) << "{";
+    try { loadSettings(path); return 14; } catch (const std::runtime_error&) {}
+    auto draft = reviewSettings(path, recovery);
+    if (!recovery || draft.input != L"A" || draft.inputGain != -5) return 15;
+    saveSettings(path, second);
+    if (readSettings(path.wstring() + L".bak").input != L"A" ||
+        reviewSettings(path, recovery).input != L"C" || recovery) return 16;
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.wstring() + L".bak");
+    std::filesystem::remove(path.wstring() + L".invalid");
     return 0;
 }
 
