@@ -17,4 +17,9 @@ Baseline **initial audit**. Keep the mic working when effects fail. Minimise sho
 
 Six offline checks passed. The mock worker recovery test passed 20 further runs. Two installed VST3s ran in dedicated workers and each restored one edited parameter in a fresh instance. Reported delay differed from synthetic signal alignment. These checks did not verify live crash continuity, complete state recovery, hardware reconnection, sleep or sustained operation.
 
-This records the original findings. Use the current tests and Git history to track remediation.
+## First remediation pass · 17 December 2026
+
+- **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
+- **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
+- **Next critical work** — measure plugin delay across bypass and restart, align wet and dry audio, and validate transitions on continuous speech. The dry path protects playback deadlines but does not compensate for plugin delay. Test live capture, mute, endpoint churn and sleep before unattended use.
+- **Still open** — engine retry exhaustion, UI hangs, snapshot and configuration rollback, shared-state synchronization and long-duration qualification.

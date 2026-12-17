@@ -1,4 +1,6 @@
 #include "engine/effect.hpp"
+#include "audio/pipeline.hpp"
+#include "audio/buffer.hpp"
 using namespace vstmic;
 
 // Simulate a worker which warms up normally and fails on a sentinel sample.
@@ -22,11 +24,54 @@ int simulate(const wchar_t* name) {
     return 1;
 }
 
+// Force the DSP thread to miss the playback deadline with two suspended
+// workers. No hardware clock or assumptions about scheduler timing required.
+int checkContinuity() {
+    Effect first(L"mock", L"recovery_test.exe"), second(L"mock", L"recovery_test.exe");
+    if (!first.waitUntilLoaded() || !second.waitUntilLoaded()) return 9;
+    Pipeline<480> queue;
+    Buffer ring(1440);
+    float samples[960], rendered[960];
+    for (int i = 0; i < 3; ++i) {
+        std::fill_n(samples, 960, i == 0 ? -2.f : 0.125f);
+        if (!queue.submit(samples, 480, ring.position())) return 10;
+        ring.push(samples, 480, 2);
+    }
+    // Render while the submitted packet still belongs to DSP.
+    Handle entered(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    Handle release(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    std::jthread dsp([&] {
+        queue.processOne([&](auto& packet, unsigned n) {
+            SetEvent(entered.value);
+            WaitForSingleObject(release.value, 1000);
+            first.apply(packet.data(), n);
+            second.apply(packet.data(), n);
+        });
+    });
+    if (WaitForSingleObject(entered.value, 1000) != WAIT_OBJECT_0) return 11;
+    ring.render(rendered, 480, 2);
+    SetEvent(release.value);
+    dsp.join();
+    if (first.bypassed != 1 || second.bypassed != 1) return 12;
+    if (ring.fallback != 480 || ring.underruns) return 13;
+    for (float sample : rendered) if (sample != -2.f) return 14;
+    bool discarded = false;
+    queue.drain([&](float* data, unsigned n, size_t start) {
+        discarded = !ring.complete(start, data, n);
+    });
+    if (!discarded) return 15;
+    ring.push(samples, 480, 2);
+    ring.render(rendered, 480, 2);
+    for (float sample : rendered) if (sample != 0.125f) return 16;
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc == 3) {
         if (std::wstring_view(argv[2]) == L"slow") Sleep(5000);
         return simulate(argv[1]);
     }
+    if (auto result = checkContinuity()) return result;
     auto before = GetTickCount64();
     {
         Effect slow(L"slow", L"recovery_test.exe");
