@@ -1,6 +1,6 @@
 # VSTMic project brief
 
-VSTMic is a lightweight VST host for Windows 11. Its main job is to keep a microphone sounding the way the user configured it, even when the window is closed or a plugin fails.
+VSTMic is a lightweight VST host for Windows 11. Its main job is to keep a microphone sounding the way the user configured it, even when the window is minimised or a plugin fails.
 
 ## Why build it
 
@@ -10,17 +10,7 @@ VSTMic offers a native Windows alternative to JUCE-based hosts with tray control
 
 The USB microphone USB condenser mic feeds VSTMic. Send processed audio to VB-Audio Virtual Cable's CABLE Input. Receiving apps select CABLE Output as their microphone.
 
-Preserve the current previous host chain in this order.
-
-| Stage | Current effect | Purpose |
-| --- | --- | --- |
-| 1 | previous host EQ Filter | High-pass filter |
-| 2 | Effect A | Noise reduction |
-| 3 | Effect B | Noise suppression |
-| 4 | EQ Filter | Reduce hiss |
-| 5 | previous host Compressor | Control vocal dynamics |
-
-Proposed replacements for previous host effects are a built-in EQ usable twice with independent settings and a built-in compressor. Keep Effect A and Effect B as separate, independently bypassable stages. Both Effect A and Effect B are VST3. Record the current settings before migrating.
+Start with built-in high-pass, high shelf and compressor stages. Only add VST3 modules selected by the user.
 
 ## Activation and tray behavior
 
@@ -55,9 +45,9 @@ Build in stages, beginning with passthrough, then VST3 loading, crash recovery, 
 ## Proposed first version
 
 1. Select the microphone and the destination for processed audio. Show input and output levels, clipping, and device status. Keep monitoring off by default. Allow temporary headphone monitoring during testing and turn it off when testing ends.
-2. Build one ordered chain of effects. Add, reorder, bypass, remove, and open each plugin's editor. Support VST3 for Effect A and Effect B.
+2. Build one ordered chain of effects. Add, reorder, bypass, remove, and open each plugin's editor. Support user-selected VST3 modules.
 3. Keep one persistent configuration without a preset manager. Save device choices, effect order, bypass settings, and plugin state. Restore the last working setup on launch.
-4. Send Minimize and Close to the tray by default. A tray click restores the window. Offer Open, Mute, Bypass effects, and Quit. Keep mute independent so bypass never unmutes the mic.
+4. Minimize to the tray. Close quits. A tray click restores the window. Offer Open, Mute, Bypass effects, and Quit. Keep mute independent so bypass never unmutes the mic.
 5. On Quit, release audio devices, stop helper processes, remove the tray icon, and exit fully.
 
 ## Reliability checks
@@ -81,5 +71,4 @@ Build in stages, beginning with passthrough, then VST3 loading, crash recovery, 
 ## Questions for the user
 
 - Which apps receive the processed mic?
-- Should Close behave differently from Minimize?
 

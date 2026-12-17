@@ -1,0 +1,20 @@
+# Reliability audit · 16 December 2026
+
+Baseline **initial audit**. Keep the mic working when effects fail. Minimise should preserve audio. Closing the main window intentionally quits. Third-party plugins are opt-in.
+
+| Priority | Baseline finding | Evidence | Acceptance check |
+| --- | --- | --- | --- |
+| Critical | Serial 20 ms worker waits can exhaust the 30 ms render target. Global bypass also waits. | src/engine/effect.hpp and src/engine/main.cpp | Stall two workers and saturate the DSP queue. Render current dry audio, preserve mute and discard stale replies. |
+| Critical | Render heartbeat can progress while capture or DSP has stopped. | src/tray/main.cpp, Tray::tick | Stall each independently. Detect missing packets without treating quiet input as failure. |
+| Critical | A device enumeration exception can exit the supervisor. | src/tray/main.cpp, refresh and dispatch | Inject transient errors and missed notifications. Recover the selected endpoints without quitting. |
+| Critical | Bypass changes the signal timeline. Plugin delay is only logged. | src/plugin/main.cpp and src/engine/effect.hpp | Measure actual delay, align transitions and check speech for gaps and repeats. |
+| High | Serial startup blocks routing. Initial load failure and exhausted retries leave effects offline. | src/engine/effect.hpp | Start dry, retry independently with capped backoff and verify sustained recovery. |
+| High | Lost device notifications, sleep, UI hangs and engine retry exhaustion can require intervention. | src/tray/main.cpp | Exercise resume, audio service restart, UI hangs and reconnect cycles. |
+| High | Save failures can go unnoticed. Partial snapshots can replace complete ones. No rollback. | src/plugin/snapshot.hpp, src/plugin/editor.hpp and src/ui/main.cpp | Simulate failed writes, incompatible snapshots and crash recovery. Preserve a verified previous revision. |
+| High | Control synchronization and long-term stability need validation. | src/engine/control.hpp and tests/ | Stress concurrent controls, allocation behavior and resource use for 24–72 hours. |
+
+## Baseline verification
+
+Six offline checks passed. The mock worker recovery test passed 20 further runs. Two installed VST3s ran in dedicated workers and each restored one edited parameter in a fresh instance. Reported delay differed from synthetic signal alignment. These checks did not verify live crash continuity, complete state recovery, hardware reconnection, sleep or sustained operation.
+
+This records the original findings. Use the current tests and Git history to track remediation.
