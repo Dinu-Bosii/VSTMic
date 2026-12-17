@@ -22,7 +22,13 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Pending live validation** — test alignment across bypass and restart on continuous speech. Test live capture, mute, endpoint churn and sleep before unattended use.
-- **Still open** — UI hangs, snapshot and configuration rollback, shared-state synchronization and long-duration qualification.
+- **Still open** — UI hangs, configuration rollback, shared-state synchronization and long-duration qualification.
+
+## Plugin state recovery
+
+New snapshots include an integrity checksum. Legacy snapshots remain readable. A successful replacement retains one previous revision. A damaged primary can fall back to that revision without overwriting it on the next save. A failed restore disables writes for that instance. Losing a previously saved processor or controller stream rejects the new save. The tray and status bar surface backup use and persistence errors. Configuration rollback is separate and remains open.
+
+Verified with disposable Effect A and Effect B instances. Both restored an edited controller parameter after checksum corruption of the primary file. Both rejected restoration and further writes after the backup was also corrupted. This did not test a power interruption or every plugin parameter.
 
 ## Engine retries
 

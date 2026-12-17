@@ -48,6 +48,13 @@ int main() {
     if (!matches(Phase::streaming, L"Starting audio", blue)) return 2;
     state.active = 1;
     if (!matches(Phase::streaming, L"Live", 0x77d59b)) return 3;
+    state.stateWarning = 1;
+    if (!matches(Phase::streaming, L"Plugin settings restored from backup", amber)) return 22;
+    state.stateWarning = 2;
+    if (!matches(Phase::streaming, L"Could not save plugin settings", red)) return 23;
+    state.stateWarning = 3;
+    if (!matches(Phase::streaming, L"Could not restore plugin settings", red)) return 24;
+    state.stateWarning = 0;
     state.faults = 1;
     if (!matches(Phase::streaming, L"Plugin unavailable · bypassed", amber)) return 4;
     state.bypass = 1;

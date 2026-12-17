@@ -31,18 +31,44 @@ static int checkModule(const char* path) {
         auto id = L"abba-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
         ParameterInfo param{};
         double target = 0;
-        for (int pass = 0; pass < 2; ++pass) {
+        wchar_t exe[32768]{};
+        GetModuleFileNameW(nullptr, exe, 32768);
+        auto file = std::filesystem::path(exe).parent_path() / "PluginState" / (id + L".bin");
+        auto corrupt = [&] {
+            std::fstream f(file, std::ios::in | std::ios::out | std::ios::binary);
+            f.seekg(-1, std::ios::end);
+            char byte{};
+            if (!f.get(byte)) return false;
+            f.seekp(-1, std::ios::end);
+            f.put(char(byte ^ 1));
+            f.close();
+            return bool(f);
+        };
+        for (int pass = 0; pass < 4; ++pass) {
             PlugProvider provider(factory, info);
             if (!provider.initialize()) return 2;
             auto component = provider.getComponentPtr();
             auto ctrl = provider.getControllerPtr();
             if (!ctrl) return 3;
-            Snapshot snapshot(id, component.get(), ctrl.get());
+            LONG warning = 0;
+            Snapshot snapshot(id, component.get(), ctrl.get(), &warning);
+            if (pass == 3) {
+                if (!corrupt() || snapshot.restore() || warning != 3 || snapshot.save()) return 12;
+                return 0;
+            }
             if (pass) {
                 if (!snapshot.restore()) return 4;
                 auto actual = ctrl->getParamNormalized(param.id);
                 std::cout << info.name() << " parameter " << param.id << " expected " << target << " restored " << actual << std::endl;
-                return std::abs(actual - target) < .02 ? 0 : 5;
+                if (std::abs(actual - target) >= .02) return 5;
+                if (pass == 1) {
+                    if (warning || !snapshot.save() || !corrupt()) return 10;
+                } else {
+                    if (warning != 1) return 11;
+                    // Invalidate the backup too to check write protection.
+                    file += L".bak";
+                }
+                continue;
             }
             bool found = false;
             for (int i = 0; i < ctrl->getParameterCount(); ++i) {

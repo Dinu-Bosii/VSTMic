@@ -20,6 +20,7 @@ struct Block {
     LONG editor;
     float input[limit * 2];
     float output[limit * 2];
+    volatile LONG stateWarning;
 };
 
 struct Channel {

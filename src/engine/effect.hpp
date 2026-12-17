@@ -87,6 +87,7 @@ public:
         return true;
     }
 
+    LONG stateWarning() const { return InterlockedCompareExchange(&ipc.block->stateWarning, 0, 0); }
     LONG editor() const { return ipc.block->editor; }
     unsigned latency() const { return ipc.block->latency; }
 
@@ -154,6 +155,7 @@ class Effect {
     }
 
 public:
+    LONG stateWarning() const { return online ? worker->stateWarning() : 0; }
     LONG editor() const { return online ? worker->editor() : 0; }
     unsigned processed = 0, bypassed = 0;
     std::wstring label() const { return std::filesystem::path(path).stem().wstring(); }

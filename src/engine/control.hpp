@@ -14,7 +14,7 @@ struct State {
     static constexpr size_t slots = 256;
     struct Meter { volatile LONG db, editor, fault; } stage[slots];
     volatile Phase phase;
-    volatile LONG captured, completed, fallbackFrames, underruns;
+    volatile LONG captured, completed, fallbackFrames, underruns, stateWarning;
 };
 
 // Sample once per supervisor tick. Packet progress is independent of audio level.
@@ -66,6 +66,11 @@ inline Status audioStatus(const State& state) {
     if (state.mute) return {L"Microphone muted", pending};
     if (state.bypass) return {L"All effects bypassed", pending};
     if (state.faults) return {L"Plugin unavailable · bypassed", pending};
+    switch (state.stateWarning) {
+    case 1: return {L"Plugin settings restored from backup", pending};
+    case 2: return {L"Could not save plugin settings", error};
+    case 3: return {L"Could not restore plugin settings", error};
+    }
     return {L"Live", 0x77d59b};
 }
 
