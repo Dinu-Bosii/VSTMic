@@ -1,5 +1,6 @@
+#include <array>
 #include "audio/gain.hpp"
-#include "engine/settings.hpp"
+#include "engine/chain.hpp"
 #include <iostream>
 
 using namespace vstmic;
@@ -48,6 +49,19 @@ int main() {
     if (std::abs(pair[0]-0.55f)>0.001f || std::abs(pair[3]+0.1f)>0.001f) return 9;
     gain.apply(pair, 2, 0);
     if (std::abs(pair[2]-0.1f)>0.001f) return 10;
+    // Monitoring indices follow saved rows, even when disabled rows are skipped.
+    State state{};
+    settings.stages[0].enabled = false;
+    settings.stages[1].params.shelfDb = 0;
+    settings.stages[2].enabled = false;
+    SignalChain chain(state, settings, true);
+    std::array<float, 960> samples{};
+    samples[1] = -0.5f;
+    for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
+    if (state.stage[0].db != -96 || state.stage[1].db != -6 || state.stage[2].db != -96) return 11;
+    state.mute = 1;
+    for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
+    if (samples[1] != 0 || state.stage[1].db != -96) return 12;
     return 0;
 }
 

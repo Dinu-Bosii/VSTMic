@@ -157,11 +157,11 @@ public:
         return WaitForSingleObject(initialized.value, 33000) == WAIT_OBJECT_0 && online;
     }
 
-    void apply(float* samples, unsigned frames, DWORD budgetMs = 10) {
+    bool apply(float* samples, unsigned frames, DWORD budgetMs = 10) {
         if (online && budgetMs) {
             if (worker->processBlock(samples, frames, budgetMs)) {
                 ++processed;
-                return;
+                return true;
             }
             if (!worker->pending()) {
                 online = false;
@@ -169,6 +169,7 @@ public:
             }
         }
         ++bypassed;
+        return false;
     }
 
     ~Effect() {
