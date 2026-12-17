@@ -60,7 +60,9 @@ int main() {
     for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
     if (state.stage[0].db != -96 || state.stage[1].db != -6 || state.stage[2].db != -96) return 11;
     state.mute = 1;
-    for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
+    for (int i = 0; i < 7; ++i) chain.process(samples.data(), 480);
+    if (state.stage[1].db != -6) return 17;
+    chain.process(samples.data(), 480);
     if (samples[1] != 0 || state.stage[1].db != -96) return 12;
     auto path = std::filesystem::temp_directory_path() /
         (L"vstmic-settings-" + std::to_wstring(GetCurrentProcessId()) + L"-" +

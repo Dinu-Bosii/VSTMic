@@ -76,8 +76,8 @@ public:
         }
         state.faults = faults;
         state.stateWarning = warning;
-        return latency;
         if (publish) meterFrames = 0;
+        return latency;
     }
 
     bool report() const {

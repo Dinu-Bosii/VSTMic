@@ -38,6 +38,10 @@ Host saves also validate the staged JSON and retain the previous parseable revis
 
 Opening an existing window checks its message pump with a bounded wait. A second check follows after two seconds, with a longer grace period during startup. If both fail, the user may discard pending edits and restart the UI. A final check avoids replacing a recovered window. The engine is independent. Verified in an isolated preview with a deliberately unresponsive mock UI. After confirmation the supervisor stayed alive and launched a replacement. No audio engine ran in this test. If the supervisor itself stalls, an interactive relaunch checks responsiveness twice and verifies the owner and executable path. The default response is to leave the existing instance alone. Only explicit confirmation and a final failed check permit termination. A replacement starts muted. Unattended background launches cannot force takeover. The tray.relaunch test passed with disposable processes for normal forwarding, declining recovery and confirming replacement. The test did not interrupt a real audio session.
 
+## Meter publication
+
+Fixed an unreachable interval reset after latency reporting. The DSP regression test now verifies that the first 80 ms peak is held through seven subsequent 10 ms packets, then cleared at the next publication.
+
 ## Shared controls
 
 The tray, engine and UI use aligned Windows interlocked operations for each mapped control, progress counter and meter. Mute and bypass toggle atomically across processes. The status test exercised the real mapping from two processes over ten consecutive runs. Each run verified 200,002 counter increments and the final parity of both toggles. This guarantees individual word updates. A full multi-field snapshot can still span two audio packets.
