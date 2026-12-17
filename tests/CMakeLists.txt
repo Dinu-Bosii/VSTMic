@@ -12,7 +12,8 @@ add_executable(cable_test cable.cpp)
 target_link_libraries(cable_test PRIVATE vstmic_options avrt ole32 uuid)
 
 add_executable(dsp_test dsp.cpp)
-target_link_libraries(dsp_test PRIVATE vstmic_options windowsapp)
+target_link_libraries(dsp_test PRIVATE vstmic_options windowsapp avrt ole32)
+add_dependencies(dsp_test VSTMic.Plugin)
 add_test(NAME audio.dsp COMMAND dsp_test)
 
 add_executable(pipeline_test pipeline.cpp)

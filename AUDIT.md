@@ -42,6 +42,18 @@ Opening an existing window checks its message pump with a bounded wait. A second
 
 Fixed an unreachable interval reset after latency reporting. The DSP regression test now verifies that the first 80 ms peak is held through seven subsequent 10 ms packets, then cleared at the next publication.
 
+## Paced offline runs
+
+The opt-in DSP test generates 480-frame packets at 10 ms intervals, using fresh plugin instances without loading user snapshots. Both initial one-minute runs completed 6,000 packets without queue loss, underruns, ring overflow or nonfinite samples. Both failed the stricter zero-fallback check.
+
+| Run | Peak DSP time | Effect A / Effect B bypasses | Dry fallback | Expired frames |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 22.79 ms | 0 / 3 | 480 frames | 480 |
+| 2 | 7.30 ms | 0 / 0 | 1,440 frames | 1,440 |
+| 3 (instrumented) | 7.10 ms | 0 / 0 | 0 frames | 0 |
+
+A fast DSP callback alone does not ensure timely delivery. The harness now matches the engine's I/O thread priority and measures input wakeup lag, queue wait and total processing time. It keeps the original fixed timeline, so a scheduling stall can result in several closely spaced submissions. The third run completed all 6,000 packets with no loss or fallback. Peak input lag was 3.25 ms, queue wait 0.48 ms and submission to completion 7.12 ms. This single run does not explain the earlier misses. Live WASAPI and long-duration results are still required.
+
 ## Shared controls
 
 The tray, engine and UI use aligned Windows interlocked operations for each mapped control, progress counter and meter. Mute and bypass toggle atomically across processes. The status test exercised the real mapping from two processes over ten consecutive runs. Each run verified 200,002 counter increments and the final parity of both toggles. This guarantees individual word updates. A full multi-field snapshot can still span two audio packets.

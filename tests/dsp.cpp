@@ -1,4 +1,6 @@
 #include <array>
+#include "soak.hpp"
+#include <charconv>
 #include "audio/gain.hpp"
 #include "engine/chain.hpp"
 #include <iostream>
@@ -15,8 +17,17 @@ static double response(Biquad filter, double hz) {
     return 10 * std::log10(energy / 12000);
 }
 
-int main() {
+int main(int argc, char** argv) {
     winrt::init_apartment();
+    if (argc != 1) {
+        if (argc != 3 || std::string_view(argv[1]) != "--soak") return 64;
+        std::string_view value(argv[2]);
+        unsigned seconds = 0;
+        auto parsed = std::from_chars(value.data(), value.data()+value.size(), seconds);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data()+value.size() ||
+            seconds < 1 || seconds > 259200) return 64;
+        return soak(seconds);
+    }
     if (!(response(Biquad::highPass(80), 20) < -23)) return 1;
     if (!(std::abs(response(Biquad::highPass(80), 1000)) < 0.01)) return 2;
     if (!(std::abs(response(Biquad::highShelf(7500, -3), 18000) + 3) < 0.1)) return 3;

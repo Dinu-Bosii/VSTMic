@@ -58,7 +58,9 @@ Install Git, CMake 3.28 or later, and Visual Studio 2022 Build Tools with Deskto
     cmake --build --preset release
     ctest --preset release
 
-The first configure downloads pinned Windows App SDK and WebView2 metadata packages from NuGet and the Steinberg VST3 SDK into the ignored build tree. To reuse the Steinberg dependency with an existing checkout and its submodules, pass -DFETCHCONTENT_SOURCE_DIR_STEINBERG=C:/path/to/vst3sdk to the configure command. CTest runs buffer, pipeline, DSP, settings and worker recovery checks without microphone access or installed plugins.
+The first configure downloads pinned Windows App SDK and WebView2 metadata packages from NuGet and the Steinberg VST3 SDK into the ignored build tree. To reuse the Steinberg dependency with an existing checkout and its submodules, pass -DFETCHCONTENT_SOURCE_DIR_STEINBERG=C:/path/to/vst3sdk to the configure command. Run `build/windows/bin/Release/dsp_test.exe --soak 60` for one minute of paced synthetic audio through the saved chain using fresh workers. It opens no audio devices, ignores saved plugin snapshots and reports DSP deadlines, bypass counts and playback losses. The duration is in seconds, up to 259200. Silence is allowed because a gate may reject the synthetic input.
+
+CTest runs buffer, pipeline, DSP, settings and worker recovery checks without microphone access or installed plugins.
 
 ## Test hardware separately
 
