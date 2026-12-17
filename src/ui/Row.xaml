@@ -27,10 +27,15 @@
             <Border x:Name="Light" Background="#FF9148" Width="15" Height="15" CornerRadius="8"/>
         </ToggleButton>
         <TextBlock Grid.Column="2" FontFamily="Bahnschrift" x:Name="Title" FontSize="17" VerticalAlignment="Center" Margin="6,0,12,0" TextTrimming="CharacterEllipsis"/>
-        <Grid Grid.Column="3" ColumnSpacing="8" Margin="0,0,6,0">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
-            <Grid VerticalAlignment="Center" Height="9" CornerRadius="3" Background="#46474A"><Border x:Name="Meter" Background="#79B990"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border></Grid>
-            <TextBlock x:Name="Level" Grid.Column="1" FontFamily="Bahnschrift" FontSize="13" Foreground="#D7D8DC" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        <Grid Grid.Column="3" Margin="0,0,6,0">
+            <Grid x:Name="Meter" Height="36" VerticalAlignment="Center" ColumnSpacing="1" Background="Transparent" AutomationProperties.Name="Effect output level in dBFS">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="14"/>
+                    <RowDefinition Height="5"/>
+                    <RowDefinition Height="17"/>
+                </Grid.RowDefinitions>
+            </Grid>
+            <TextBlock x:Name="Level" FontFamily="Bahnschrift" FontSize="13" Foreground="#D7D8DC" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
         <Button Grid.Column="4" x:Name="More" Width="40" Height="34" Padding="0" Background="Transparent"
                 BorderThickness="0" AutomationProperties.Name="Effect settings" ToolTipService.ToolTip="Effect settings">

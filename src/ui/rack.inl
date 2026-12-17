@@ -13,6 +13,7 @@ using Stage = vstmic::Stage;
     }
     std::vector<Endpoint> inputs, outputs;
     std::vector<FrameworkElement> rows;
+    std::vector<StageMeter> meters;
     struct Field {
         wchar_t const* key;
         wchar_t const* label;
@@ -293,12 +294,14 @@ using Stage = vstmic::Stage;
         auto list = get<StackPanel>(L"Rows");
         list.Children().Clear();
         rows.clear();
+        meters.clear();
         offsets.clear();
         controls.clear();
         for (size_t i = 0; i < stages.size(); ++i) {
             auto& s = stages[i];
             auto row = Markup::XamlReader::Load(rowLayout).as<FrameworkElement>();
             rows.push_back(row);
+            meters.emplace_back(row);
             offsets.emplace_back();
             row.RenderTransform(offsets.back());
             controls.emplace_back();
