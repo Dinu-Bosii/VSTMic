@@ -13,8 +13,6 @@ struct Settings {
     double attackMs = 10;
     double releaseMs = 120;
     double makeupDb = 0;
-    bool effectA = true;
-    bool effectB = true;
 };
 
 inline constexpr double rate = 48000;

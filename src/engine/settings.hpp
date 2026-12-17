@@ -54,18 +54,12 @@ inline Session parseSettings(std::string_view text) {
         if (!obj.HasKey(L"chain")) {
             // Import the original fixed setup once. New sessions use endpoint IDs and module paths.
             readParams(obj, s);
-            if (obj.HasKey(L"effectA")) s.effectA = obj.GetNamedBoolean(L"effectA");
-            if (obj.HasKey(L"effectB")) s.effectB = obj.GetNamedBoolean(L"effectB");
             s.input = L"Example microphone";
             s.output = L"CABLE Input (VB-Audio Virtual Cable)";
             s.stages = {
                 {L"highpass", {}, true, s},
-                {L"vst3", LR"(C:\Program Files\Common Files\VST3\ExampleVendor\Effect A.vst3)", s.effectA},
-                {L"vst3", LR"(C:\Program Files\Common Files\VST3\ExampleVendor\effectB.vst3)", s.effectB},
                 {L"shelf", {}, true, s}, {L"compressor", {}, true, s}
             };
-            for (size_t i = 0; i < s.stages.size(); ++i)
-                if (s.stages[i].kind == L"vst3") s.stages[i].id = legacyId(s.stages[i], i);
             return s;
         }
         if (obj.HasKey(L"inputGain")) s.inputGain = obj.GetNamedNumber(L"inputGain");

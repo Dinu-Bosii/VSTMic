@@ -1,12 +1,8 @@
 # VSTMic
 
-Windows 11 x64 tray utility with selectable WASAPI endpoints and an ordered chain of built-in effects and VST3 modules. The original USB microphone and VB-Cable setup imports with this starting chain.
+Windows 11 x64 tray utility with selectable WASAPI endpoints and an ordered chain of built-in effects and VST3 modules. New chains include only the built-in high-pass filter, high shelf and compressor. Use **+ Add effect** to choose VST3 modules. Existing explicit chains are preserved. Legacy files without a chain import built-in settings only.
 
-1. High-pass filter
-2. ExampleVendor Effect A (VST3)
-3. Effect B (VST3)
-4. High shelf for hiss reduction
-5. Stereo-linked compressor
+See the [reliability audit](AUDIT.md).
 
 ## Start the tray app
 

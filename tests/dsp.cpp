@@ -21,8 +21,9 @@ int main() {
     if (!(std::abs(response(Biquad::highShelf(7500, -3), 18000) + 3) < 0.1)) return 3;
     if (!(std::abs(response(Biquad::highShelf(7500, -3), 300)) < 0.01)) return 4;
 
-    auto settings = parseSettings(R"({"thresholdDb":-20,"ratio":2,"effectA":false})");
-    if (settings.effectA || !settings.effectB) return 5;
+    auto settings = parseSettings(R"({"thresholdDb":-20,"ratio":2})");
+    if (settings.stages.size() != 3 || settings.stages[0].kind != L"highpass" ||
+        settings.stages[1].kind != L"shelf" || settings.stages[2].kind != L"compressor") return 5;
     Compressor comp(settings);
     float block[2]{};
     for (int i = 0; i < 48000; ++i) {
@@ -37,7 +38,7 @@ int main() {
         comp.apply(block, 1);
     }
     if (block[0] != 0.01f) return 7;
-    for (auto bad : {"{", R"({"ratio":0})", R"({"effectA":123})", R"({"attackMs":-5})"}) {
+    for (auto bad : {"{", R"({"ratio":0})", R"({"ratio":"invalid"})", R"({"attackMs":-5})"}) {
         try { parseSettings(bad); return 8; }
         catch (const std::runtime_error&) {}
     }
