@@ -3,6 +3,7 @@
 #include "engine/settings.hpp"
 #include "tray/icon.hpp"
 #include "tray/retry.hpp"
+#include "tray/relaunch.hpp"
 #include <shellapi.h>
 #include <wrl/implements.h>
 #include <filesystem>
@@ -32,6 +33,7 @@ class Tray {
     HWND window;
     bool testing;
     bool preview;
+    bool replacing;
     DWORD started = GetTickCount();
     std::wstring name = L"Local\\VSTMic.Control." + std::to_wstring(GetCurrentProcessId());
     Control control{name.c_str(), true};
@@ -268,7 +270,10 @@ class Tray {
         }
         DWORD code;
         if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(child, &code)) {
-            if (code == 3 || code == 4) {
+            if (code == 3 && replacing && GetTickCount() - started < 10000) {
+                // The old engine job may still be releasing the device mutex.
+                retry();
+            } else if (code == 3 || code == 4) {
                 stop();
                 paused = true;
                 phase(code == 3 ? Phase::duplicate : Phase::invalidSettings);
@@ -282,6 +287,7 @@ class Tray {
             if (++idleTicks > (state.active ? 5u : 70u)) retry();
             return;
         }
+        replacing = false;
         auto health = progress.sample(state);
         if (progress.silentTicks >= 3) {
             retry();
@@ -344,7 +350,9 @@ class Tray {
     }
 
 public:
-    Tray(HWND target, bool test, bool previewOnly) : window(target), testing(test), preview(previewOnly) {
+    Tray(HWND target, bool test, bool previewOnly, bool takeover)
+        : window(target), testing(test), preview(previewOnly), replacing(takeover) {
+        state.mute = takeover;
         check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)));
         try {
             auto initial = loadSettings();
@@ -407,15 +415,21 @@ LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM w, LPARAM l) {
 }
 
 int run(HINSTANCE instance, bool testing, bool preview, bool background) {
+    bool takeover = false;
     Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VSTMic.Tray"));
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         auto existing = FindWindowW(windowClass, nullptr);
         if (testing) return 6;
         if (background) return 0;
-        DWORD_PTR response{};
-        if (existing && SendMessageTimeoutW(existing, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 1500, &response)
-            && PostMessageW(existing, showMenu, 0, 0)) return 0;
-        throw E_FAIL;
+        auto result = reopenSupervisor(existing, showMenu, [] {
+            return MessageBoxW(nullptr,
+                L"VSTMic is not responding. Restart it? Audio will stop briefly and unsaved edits "
+                L"will be lost. The microphone will restart muted.",
+                L"VSTMic recovery", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) == IDYES;
+        });
+        if (result == Relaunch::forwarded || result == Relaunch::declined) return 0;
+        if (result != Relaunch::replace) throw E_FAIL;
+        takeover = true;
     }
     WNDCLASSW cls{};
     cls.hInstance = instance;
@@ -426,7 +440,7 @@ int run(HINSTANCE instance, bool testing, bool preview, bool background) {
     if (!window) throw E_FAIL;
     MSG msg{};
     {
-        Tray tray(window, testing, preview);
+        Tray tray(window, testing, preview, takeover);
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&tray));
         if (!background && (!testing || preview)) PostMessageW(window, showMenu, 0, 0);
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

@@ -12,7 +12,7 @@ Pause previous host and any other host sending to the same cable. Double-click *
 
 This starts live processing. Select **CABLE Output (VB-Audio Virtual Cable)** as the mic in the receiving app. Keep all four VSTMic executables, VSTMic.json and Microsoft.WindowsAppRuntime.Bootstrap.dll together. The settings window uses the x64 Windows App Runtime 1.7.
 
-Left-click the tray microphone or run VSTMic.exe again to open the WinUI settings window. If settings stays unresponsive, opening it again offers to restart just the settings process. Confirming discards unsaved edits. Right-click for quick controls. The menu shows a snapshot of recent peak levels. The tray icon and status bar use green for live audio, blue for startup or testing, amber for a restart, mute or bypass, and red for a disconnected device or engine error. The status bar identifies which device is missing.
+Left-click the tray microphone or run VSTMic.exe again to open the WinUI settings window. If settings stays unresponsive, opening it again offers to restart just the settings process. Confirming discards unsaved edits. If the tray itself freezes, launch VSTMic.exe again. A confirmed supervisor restart interrupts audio, loses unsaved edits and starts muted. Right-click for quick controls. The menu shows a snapshot of recent peak levels. The tray icon and status bar use green for live audio, blue for startup or testing, amber for a restart, mute or bypass, and red for a disconnected device or engine error. The status bar identifies which device is missing.
 
 - **Mute microphone** silences VSTMic's output. This does not mute other programs sending to the same cable.
 - **Bypass all effects** sends dry audio while keeping the effects running. Mute takes precedence.

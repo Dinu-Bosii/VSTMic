@@ -30,6 +30,11 @@ add_dependencies(editor_test VSTMic.Plugin)
 add_executable(state_test state.cpp)
 target_link_libraries(state_test PRIVATE vstmic_options avrt vst3_loader)
 
+add_executable(supervisor_test supervisor.cpp)
+target_link_libraries(supervisor_test PRIVATE vstmic_options user32)
+add_test(NAME tray.relaunch COMMAND supervisor_test)
+set_tests_properties(tray.relaunch PROPERTIES TIMEOUT 20)
+
 add_executable(status_test status.cpp)
 target_link_libraries(status_test PRIVATE vstmic_options)
 add_test(NAME audio.status COMMAND status_test)

@@ -30,6 +30,11 @@ bool testing;
 int uiExitCode = 1;
 std::unique_ptr<vstmic::Control> control;
 HWND tray;
+DWORD trayPid = 0;
+bool sameTray() {
+    DWORD pid = 0;
+    return tray && GetWindowThreadProcessId(tray, &pid) && pid == trayPid;
+}
 void fail(hstring message) {
     if (testing) std::wofstream("ui-test.log") << message.c_str();
     else MessageBoxW(nullptr, message.c_str(), L"VSTMic", MB_ICONERROR);
@@ -95,7 +100,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             timer.Tick([this](auto&&, auto&&) {
                 try {
                     refresh();
-                    if (testing || !IsWindow(tray)) {
+                    if (testing || !sameTray()) {
                         timer.Stop();
                         window.Close();
                     }
@@ -104,7 +109,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             timer.Start();
             window.Closed([this](auto&&, auto&&) {
                 timer.Stop();
-                if (!testing && IsWindow(tray)) PostMessageW(tray, WM_CLOSE, 0, 0);
+                if (!testing && sameTray()) PostMessageW(tray, WM_CLOSE, 0, 0);
                 Exit();
             });
             if (!testing) window.Activate();
@@ -208,7 +213,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         }
         auto next = routingKey();
         if (!recovering && routing == next && control && control->state->active) return false;
-        if (!PostMessageW(tray, WM_APP + 4, 0, 0)) throw hresult_error(E_FAIL);
+        if (!sameTray() || !PostMessageW(tray, WM_APP + 4, 0, 0)) throw hresult_error(E_FAIL);
         routing = next;
         return true;
     }
@@ -370,7 +375,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int) {
         init_apartment(apartment_type::single_threaded);
         if (!testing) {
             tray = FindWindowW(L"VSTMic.Tray.1", nullptr);
-            if (!tray || !*command) throw hresult_error(E_FAIL, L"Open VSTMic.exe to start the tray app.");
+            if (tray) GetWindowThreadProcessId(tray, &trayPid);
+            if (!trayPid || !*command) throw hresult_error(E_FAIL, L"Open VSTMic.exe to start the tray app.");
             control = std::make_unique<vstmic::Control>(command, false);
         }
         Application::Start([](auto&&) { make<App>(); });

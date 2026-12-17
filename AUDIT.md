@@ -22,7 +22,7 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 - **Verified offline** — dry playback through queue exhaustion and ring wrap, stale result rejection, forced DSP delay with two mock workers, asynchronous startup cancellation, independent retry, and capture/DSP progress classification. All six tests passed. The recovery test passed five additional consecutive runs.
 - **Implemented, pending hardware validation** — device enumeration retry, periodic disconnected endpoint checks, capture stall restart and automatic resume handling.
 - **Pending live validation** — test alignment across bypass and restart on continuous speech. Test live capture, mute, endpoint churn and sleep before unattended use.
-- **Still open** — tray supervisor hangs, coherent multi-field reads and long-duration qualification.
+- **Still open** — coherent multi-field reads and long-duration qualification.
 
 ## Plugin state recovery
 
@@ -36,7 +36,7 @@ Host saves also validate the staged JSON and retain the previous parseable revis
 
 ## Settings window recovery
 
-Opening an existing window checks its message pump with a bounded wait. A second check follows after two seconds, with a longer grace period during startup. If both fail, the user may discard pending edits and restart the UI. A final check avoids replacing a recovered window. The engine is independent. Verified in an isolated preview with a deliberately unresponsive mock UI. After confirmation the supervisor stayed alive and launched a replacement. No audio engine ran in this test. A stalled supervisor itself still needs separate recovery.
+Opening an existing window checks its message pump with a bounded wait. A second check follows after two seconds, with a longer grace period during startup. If both fail, the user may discard pending edits and restart the UI. A final check avoids replacing a recovered window. The engine is independent. Verified in an isolated preview with a deliberately unresponsive mock UI. After confirmation the supervisor stayed alive and launched a replacement. No audio engine ran in this test. If the supervisor itself stalls, an interactive relaunch checks responsiveness twice and verifies the owner and executable path. The default response is to leave the existing instance alone. Only explicit confirmation and a final failed check permit termination. A replacement starts muted. Unattended background launches cannot force takeover. The tray.relaunch test passed with disposable processes for normal forwarding, declining recovery and confirming replacement. The test did not interrupt a real audio session.
 
 ## Shared controls
 
