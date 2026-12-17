@@ -46,20 +46,14 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     std::vector<float> peaks(chain.size());
     float peak = 0, resultPeak = 0;
     float inputWindow = 0, outputWindow = 0;
-    unsigned meterFrames = 0;
+    unsigned meterFrames = 0, renderFrames = 0;
     unsigned blocks = 0;
     auto queue = std::make_unique<Pipeline<Block::limit>>();
     Event work;
     auto process = [&](auto& scratch, unsigned frames) {
-        inGain.apply(scratch.data(), frames, state.inputGain);
-        for (unsigned i = 0; i < frames * 2; ++i) inputWindow = std::max(inputWindow, std::abs(scratch[i]));
         // Withhold muted samples from latency buffers as well as silencing the cable.
         if (state.mute) std::fill_n(scratch.data(), frames * 2, 0.f);
         if (effects) {
-            // Keep the wet chain warm when bypassed. Switching back must not replay old samples.
-            std::array<float, Block::limit * 2> dry;
-            const bool bypass = state.bypass != 0;
-            if (bypass) std::copy_n(scratch.data(), frames * 2, dry.data());
             LONG faults = 0;
             for (size_t j = 0; j < chain.size(); ++j) {
                 auto& processor = chain[j];
@@ -81,21 +75,13 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
                     peaks[j] = std::max(peaks[j], std::abs(scratch[i]));
             }
             state.faults = faults;
-            if (bypass) std::copy_n(dry.data(), frames * 2, scratch.data());
         }
-        outGain.apply(scratch.data(), frames, state.outputGain);
-        for (unsigned i = 0; i < frames * 2; ++i) outputWindow = std::max(outputWindow, std::abs(scratch[i]));
-        peak = std::max(peak, inputWindow);
-        resultPeak = std::max(resultPeak, outputWindow);
         meterFrames += frames;
         if (meterFrames >= 3840) {
             for (size_t j = 0; j < peaks.size(); ++j) {
                 if (positions[j] < State::slots) state.stage[positions[j]].db = peakDb(peaks[j]);
                 peaks[j] = 0;
             }
-            state.inputDb = peakDb(inputWindow);
-            state.outputDb = peakDb(outputWindow);
-            inputWindow = outputWindow = 0;
             meterFrames = 0;
         }
     };
@@ -117,10 +103,25 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         if (result == WAIT_OBJECT_0) break;
         if (result == WAIT_FAILED) throw HRESULT_FROM_WIN32(GetLastError());
         if (result == WAIT_TIMEOUT) throw HRESULT_FROM_WIN32(ERROR_TIMEOUT);
-        queue->drain([&](float* samples, unsigned n) { buffer.push(samples, n, 2); });
+        queue->drain([&](float* samples, unsigned n, size_t startFrame) {
+            buffer.complete(startFrame, samples, n);
+        });
         capture(source.Get(), [&](const float* samples, unsigned n) {
-            if (queue->submit(samples, n)) SetEvent(work.handle);
-            else lost += n;
+            while (n) {
+                unsigned chunk = std::min(n, Block::limit);
+                if (samples) std::copy_n(samples, 2*chunk, scratch.data());
+                else std::fill_n(scratch.data(), 2*chunk, 0.f);
+                inGain.apply(scratch.data(), chunk, state.inputGain);
+                for (unsigned i = 0; i < 2*chunk; ++i)
+                    inputWindow = std::max(inputWindow, std::abs(scratch[i]));
+                if (state.mute) std::fill_n(scratch.data(), 2*chunk, 0.f);
+                auto startFrame = buffer.position();
+                buffer.push(scratch.data(), chunk, 2);
+                if (queue->submit(scratch.data(), chunk, startFrame)) SetEvent(work.handle);
+                else lost += chunk;
+                if (samples) samples += chunk*2;
+                n -= chunk;
+            }
         });
         if (result != WAIT_OBJECT_0 + 2) continue;
         UINT32 padding;
@@ -128,7 +129,19 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         UINT32 frames = output.capacity - padding;
         if (!frames) continue;
         if (frames > Block::limit) throw E_BOUNDS;
-        buffer.render(scratch.data(), frames, 2);
+        buffer.render(scratch.data(), frames, 2, state.bypass != 0);
+        outGain.apply(scratch.data(), frames, state.outputGain);
+        for (unsigned i = 0; i < 2*frames; ++i)
+            outputWindow = std::max(outputWindow, std::abs(scratch[i]));
+        peak = std::max(peak, inputWindow);
+        resultPeak = std::max(resultPeak, outputWindow);
+        renderFrames += frames;
+        if (renderFrames >= 3840) {
+            state.inputDb = peakDb(inputWindow);
+            state.outputDb = peakDb(outputWindow);
+            inputWindow = outputWindow = 0;
+            renderFrames = 0;
+        }
         BYTE* bytes;
         check(sink->GetBuffer(frames, &bytes));
         const bool silent = probe || state.test || state.mute || state.stop;
@@ -140,10 +153,10 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     dsp.request_stop();
     SetEvent(work.handle);
     dsp.join();
-    std::wcout << L"Queue drops: " << lost << L" frames. ";
+    std::wcout << L"Dry fallback frames: " << buffer.fallback << L", DSP queue drops: " << lost << L" frames. ";
     std::wcout << L"Underruns: " << buffer.underruns << L", dropped frames: " << buffer.drops << L'\n';
     std::wcout << L"Blocks: " << blocks << L", input peak: " << peak << L", output peak: " << resultPeak << L'\n';
-    bool ok = !lost && blocks && peak > 0 && resultPeak > 0 && !buffer.underruns && !buffer.drops;
+    bool ok = !lost && blocks && peak > 0 && resultPeak > 0 && !buffer.underruns && !buffer.drops && !buffer.fallback;
     for (auto& processor : chain) {
         if (!std::holds_alternative<std::unique_ptr<Effect>>(processor)) continue;
         auto& effect = std::get<std::unique_ptr<Effect>>(processor);

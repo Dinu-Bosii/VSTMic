@@ -11,6 +11,7 @@ template<size_t MaxFrames, size_t Capacity = 8>
 class Pipeline {
     struct Packet {
         unsigned frames;
+        size_t start;
         std::array<float, 2 * MaxFrames> samples;
     };
     std::array<Packet, Capacity> packets{};
@@ -19,11 +20,12 @@ class Pipeline {
     size_t consumed = 0;
 
 public:
-    bool submit(const float* stereo, unsigned frames) {
+    bool submit(const float* stereo, unsigned frames, size_t start = 0) {
         const auto n = submitted.load(std::memory_order_relaxed);
         if (!frames || frames > MaxFrames || n - consumed == Capacity) return false;
         auto& packet = packets[n % Capacity];
         packet.frames = frames;
+        packet.start = start;
         for (size_t i = 0; i < frames * 2; i += 2) {
             float mono = stereo ? 0.5f * (stereo[i] + stereo[i+1]) : 0;
             packet.samples[i] = packet.samples[i+1] = mono;
@@ -47,7 +49,7 @@ public:
         const auto end = completed.load(std::memory_order_acquire);
         while (consumed != end) {
             auto& packet = packets[consumed++ % Capacity];
-            receive(packet.samples.data(), packet.frames);
+            receive(packet.samples.data(), packet.frames, packet.start);
         }
     }
 };
