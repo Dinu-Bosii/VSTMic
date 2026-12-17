@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin/channel.hpp"
+#include <type_traits>
 
 namespace vstmic {
 enum class Phase : LONG {
@@ -7,24 +8,43 @@ enum class Phase : LONG {
     disconnectedBoth, invalidSettings, duplicate, stopped, stalled, preview, test, captureStalled, dryFallback, deviceError
 };
 
-struct State {
-    volatile LONG mute, bypass, stop, active, faults, heartbeat, test;
-    volatile LONG inputDb, outputDb;
-    volatile LONG inputGain, outputGain; // Tenths of a dB
-    static constexpr size_t slots = 256;
-    struct Meter { volatile LONG db, editor, fault; } stage[slots];
-    volatile Phase phase;
-    volatile LONG captured, completed, fallbackFrames, underruns, stateWarning;
+// Fixed-width words in the Windows shared mapping. Atomicity is per word.
+// There are no process-local locks or pointers in the mapped data.
+template<class T>
+class alignas(4) SharedWord {
+    mutable LONG bits;
+public:
+    SharedWord() = default;
+    SharedWord(const SharedWord&) = delete;
+    SharedWord& operator=(const SharedWord&) = delete;
+    operator T() const noexcept { return static_cast<T>(InterlockedCompareExchange(&bits, 0, 0)); }
+    void operator=(T value) noexcept { InterlockedExchange(&bits, static_cast<LONG>(value)); }
+    void toggle() noexcept requires std::is_same_v<T, LONG> { InterlockedXor(&bits, 1); }
+    void increment() noexcept requires std::is_same_v<T, LONG> { InterlockedIncrement(&bits); }
 };
+using Counter = SharedWord<LONG>;
+static_assert(sizeof(Counter) == sizeof(LONG) && sizeof(SharedWord<Phase>) == sizeof(LONG));
+
+struct State {
+    Counter mute, bypass, stop, active, faults, heartbeat, test;
+    Counter inputDb, outputDb;
+    Counter inputGain, outputGain; // Tenths of a dB
+    static constexpr size_t slots = 256;
+    struct Meter { Counter db, editor, fault; } stage[slots];
+    SharedWord<Phase> phase;
+    Counter captured, completed, fallbackFrames, underruns, stateWarning;
+};
+
+static_assert(std::is_standard_layout_v<State> && std::is_trivially_destructible_v<State>);
+static_assert(sizeof(State) == (17 + 3 * State::slots) * sizeof(LONG));
 
 // Sample once per supervisor tick. Packet progress is independent of audio level.
 struct Progress {
     LONG captured{}, completed{}, fallback{}, underruns{};
     unsigned silentTicks{};
     Phase sample(State& state) {
-        auto read = [](volatile LONG& counter) { return InterlockedCompareExchange(&counter, 0, 0); };
-        LONG input = read(state.captured), dsp = read(state.completed);
-        LONG dry = read(state.fallbackFrames), gaps = read(state.underruns);
+        LONG input = state.captured, dsp = state.completed;
+        LONG dry = state.fallbackFrames, gaps = state.underruns;
         silentTicks = input == captured ? silentTicks + 1 : 0;
         bool late = dsp == completed || dry != fallback || gaps != underruns;
         captured = input;

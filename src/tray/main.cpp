@@ -162,6 +162,7 @@ class Tray {
         heartbeat = 0;
         state.active = 0;
         state.faults = 0;
+        state.stateWarning = 0;
         state.heartbeat = 0;
         progress = {};
         state.captured = 0;
@@ -330,8 +331,8 @@ class Tray {
         PostMessageW(window, WM_NULL, 0, 0);
         if (action == settings) openSettings();
         if (action == quit) PostQuitMessage(0);
-        if (action == mute) state.mute = !state.mute;
-        if (action == bypass) state.bypass = !state.bypass;
+        if (action == mute) state.mute.toggle();
+        if (action == bypass) state.bypass.toggle();
         if (action == restart) {
             phase(Phase::restarting);
             stop();

@@ -75,7 +75,7 @@ public:
             }
         }
         state.faults = faults;
-        InterlockedExchange(&state.stateWarning, warning);
+        state.stateWarning = warning;
         return latency;
         if (publish) meterFrames = 0;
     }

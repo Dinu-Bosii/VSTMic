@@ -219,7 +219,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         catch (...) { recovering = usingDefaults = true; s = vstmic::parseSettings("{}"); }
         stages = s.stages;
         syncRows();
-        auto bindGain = [&](const wchar_t* name, double saved, volatile LONG* shared) {
+        auto bindGain = [&](const wchar_t* name, double saved, vstmic::Counter* shared) {
             auto slider = get<Slider>(name);
             slider.Value(shared && !recovering ? *shared / 10. : saved);
             slider.ValueChanged([this, shared](auto const& sender, auto&&) {
@@ -261,10 +261,10 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         });
         using Primitives::ToggleButton;
         get<ToggleButton>(L"Mute").Click([](auto&&, auto&&) {
-            if (control) control->state->mute = !control->state->mute;
+            if (control) control->state->mute.toggle();
         });
         get<ToggleButton>(L"Bypass").Click([](auto&&, auto&&) {
-            if (control) control->state->bypass = !control->state->bypass;
+            if (control) control->state->bypass.toggle();
         });
         if (testing) {
             if (!recovering && !rows.empty()) {

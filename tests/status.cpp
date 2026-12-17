@@ -2,8 +2,47 @@
 #include "tray/retry.hpp"
 #include <string_view>
 
-int main() {
+// Use the actual named mapping in two processes, with independent writers.
+static void exercise(vstmic::State& state) {
+    for (int i = 0; i < 100001; ++i) {
+        state.captured.increment();
+        state.mute.toggle();
+        state.bypass.toggle();
+    }
+}
+
+int wmain(int argc, wchar_t** argv) {
     using namespace vstmic;
+    if (argc == 2) {
+        Control peer(argv[1], false);
+        peer.state->active = 1;
+        auto start = GetTickCount64();
+        while (!peer.state->test) {
+            if (GetTickCount64() - start > 3000) return 28;
+            Sleep(1);
+        }
+        exercise(*peer.state);
+        return 0;
+    }
+    auto name = L"Local\\VSTMic.StatusTest." + std::to_wstring(GetCurrentProcessId());
+    Control mapping(name.c_str(), true);
+    auto command = L"\"" + std::wstring(argv[0]) + L"\" " + name;
+    PROCESS_INFORMATION process{};
+    STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+    if (!CreateProcessW(argv[0], command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                        nullptr, nullptr, &startup, &process)) return 25;
+    Handle child(process.hProcess), thread(process.hThread);
+    auto start = GetTickCount64();
+    while (!mapping.state->active) {
+        if (GetTickCount64() - start > 3000) return 29;
+        Sleep(1);
+    }
+    mapping.state->test = 1;
+    exercise(*mapping.state);
+    DWORD code;
+    if (WaitForSingleObject(child.value, 5000) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(child.value, &code) || code) return 26;
+    if (mapping.state->captured != 200002 || mapping.state->mute || mapping.state->bypass) return 27;
     EngineRetry retry;
     uint64_t now = 100;
     for (unsigned delay : {1500u, 3000u, 6000u, 12000u, 30000u, 60000u, 60000u, 60000u}) {

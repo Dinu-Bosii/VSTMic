@@ -32,7 +32,7 @@ public:
             if (state.mute) std::fill_n(scratch.data(), 2*n, 0.f);
             auto start = buffer.position();
             buffer.push(scratch.data(), n, 2);
-            InterlockedIncrement(&state.captured);
+            state.captured.increment();
             if (queue.submit(scratch.data(), n, start)) wake();
             else lost += n;
             if (samples) samples += n*2;
@@ -48,7 +48,7 @@ public:
     void drain() {
         queue.drain([&](const float* samples, unsigned n, size_t start, unsigned latency) {
             if (!buffer.complete(start, samples, n, latency)) expired += n;
-            InterlockedIncrement(&state.completed);
+            state.completed.increment();
         });
     }
 
@@ -56,8 +56,8 @@ public:
     const float* render(unsigned frames) {
         if (frames > Block::limit) throw E_BOUNDS;
         buffer.render(scratch.data(), frames, 2, state.bypass != 0);
-        InterlockedExchange(&state.fallbackFrames, LONG(buffer.fallback));
-        InterlockedExchange(&state.underruns, LONG(buffer.underruns));
+        state.fallbackFrames = LONG(buffer.fallback);
+        state.underruns = LONG(buffer.underruns);
         outGain.apply(scratch.data(), frames, state.outputGain);
         outputWindow.observe(scratch.data(), frames);
         inputPeak = std::max(inputPeak, inputWindow.amplitude());
