@@ -2,6 +2,8 @@
 
 VSTMic is an always-running Windows 11 x64 microphone processor. Prioritize a usable microphone, graceful recovery and low latency ahead of new features and cosmetic changes. Fix the underlying failure and add a regression check where practical.
 
+Prefer the smallest clear implementation that meets current requirements. Reuse existing code and remove redundant logic before adding abstractions or dependencies. Preserve reliability safeguards and meaningful tests.
+
 Start with [README](README.md) and [architecture](docs/architecture.md). Consult [requirements](docs/requirements.md) for user intent, [reliability](docs/reliability.md) for dated evidence and [testing](docs/testing.md) for verification. Distinguish proposals and historical findings from current behaviour. Check the source before claiming support.
 
 ## Product decisions
