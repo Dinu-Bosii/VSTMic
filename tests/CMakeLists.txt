@@ -5,7 +5,7 @@ add_test(NAME audio.buffer COMMAND buffer_test)
 add_executable(recovery_test reliability/recovery.cpp)
 target_link_libraries(recovery_test PRIVATE vstmic_options vstmic_engine ole32)
 add_test(NAME plugin.recovery COMMAND recovery_test)
-set_tests_properties(plugin.recovery PROPERTIES TIMEOUT 10)
+set_tests_properties(plugin.recovery PROPERTIES TIMEOUT 20)
 
 # Never touch a real audio endpoint during the default test run.
 add_executable(cable_test manual/cable.cpp)

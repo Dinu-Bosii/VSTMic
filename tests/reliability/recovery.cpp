@@ -1,6 +1,7 @@
 #include "engine/effect.hpp"
 #include "engine/transport.hpp"
 #include <vector>
+#include <limits>
 using namespace vstmic;
 
 // Simulate a worker which warms up normally and fails on a sentinel sample.
@@ -20,6 +21,7 @@ int simulate(const wchar_t* name) {
             continue;
         }
         std::fill_n(b.output, b.frames * 2, 0.25f);
+        if (b.input[0] == -5) b.output[2*b.frames-1] = std::numeric_limits<float>::quiet_NaN();
         SetEvent(ipc.ready.value);
     }
     return 1;
@@ -163,28 +165,41 @@ int wmain(int argc, wchar_t** argv) {
         float dry[]{0.75f, 0.75f};
         Sleep(50);
         slow.apply(dry, 1);
-        if (dry[0] != 0.75f || slow.bypassed != 1) return 5;
+        if (dry[0] != 0.75f || slow.bypassed != 1 || slow.offline != 1) return 5;
     }
     if (GetTickCount64() - before > 2000) return 6;
     Effect effect(L"mock", L"recovery_test.exe");
     if (!effect.waitUntilLoaded()) return 7;
     float dry[]{0.75f, 0.75f};
     effect.apply(dry, 1, 0);
-    if (dry[0] != 0.75f || effect.bypassed != 1) return 8;
-    for (float fault : {-3.f, -1.f, -2.f}) {
+    if (dry[0] != 0.75f || effect.bypassed != 1 || effect.noBudget != 1) return 8;
+    Effect sibling(L"mock", L"recovery_test.exe");
+    if (!sibling.waitUntilLoaded()) return 31;
+    // Late reply, exit, hang, then a corrupt last sample. Only the last
+    // three require replacement, with successive waits of 0, 1 and 5 s.
+    for (float fault : {-3.f, -1.f, -2.f, -5.f}) {
         float data[2]{fault, 0.4f};
         auto start = GetTickCount64();
-        effect.apply(data, 1);
-        if (GetTickCount64() - start > 100 || data[0] != fault || data[1] != 0.4f) return 1;
+        // For malformed output, wait long enough to inspect the actual reply.
+        if (effect.apply(data, 1, fault == -5 ? 1000 : 10)) return 32;
+        if (fault != -5 && GetTickCount64() - start > 100) return 1;
+        if (data[0] != fault || data[1] != 0.4f) return 36;
         data[0] = 0;
         while (data[0] != 0.25f) {
-            if (GetTickCount64() - start > 2500) return 2;
+            if (GetTickCount64() - start > (fault == -5 ? 8000 : 2500)) return 2;
+            float other[]{0.1f, 0.1f};
+            if (!sibling.apply(other, 1, 200) || other[0] != 0.25f || other[1] != 0.25f) return 33;
             Sleep(20);
             effect.apply(data, 1);
             if (data[0] == -1) return 4;
         }
+        auto elapsed = GetTickCount64() - start;
+        if ((fault == -2 && elapsed < 950) || (fault == -5 && elapsed < 4950)) return 34;
     }
-    if (effect.processed != 3) return 3;
+    if (effect.processed != 4 || sibling.bypassed) return 3;
+    if (effect.failedWorker != 3 || !effect.pendingReply || !effect.offline ||
+        effect.bypassed != effect.failedWorker + effect.pendingReply + effect.offline + effect.noBudget)
+        return 35;
     float packet[960]{};
     if (!effect.process(packet, 480, 1000) || effect.latency()) return 28;
     std::fill_n(packet, 960, 0.f);

@@ -156,7 +156,9 @@ class Effect {
 public:
     LONG stateWarning() const { return online ? worker->stateWarning() : 0; }
     LONG editor() const { return online ? worker->editor() : 0; }
+    // Written by the DSP thread and read only after it joins.
     unsigned processed = 0, bypassed = 0;
+    unsigned offline = 0, noBudget = 0, pendingReply = 0, failedWorker = 0;
     std::wstring label() const { return std::filesystem::path(path).stem().wstring(); }
     explicit Effect(std::wstring file, std::wstring binary = L"VSTMic.Plugin.exe", std::wstring id = {})
         : path(std::move(file)), executable(std::move(binary)), instance(std::move(id)) {
@@ -184,12 +186,16 @@ public:
     }
 
     bool apply(float* samples, unsigned frames, DWORD budgetMs = 10) {
-        if (online && budgetMs) {
+        if (!online) ++offline;
+        else if (!budgetMs) ++noBudget;
+        else {
             if (worker->processBlock(samples, frames, budgetMs)) {
                 ++processed;
                 return true;
             }
-            if (!worker->pending()) {
+            if (worker->pending()) ++pendingReply;
+            else {
+                ++failedWorker;
                 online = false;
                 SetEvent(failed.value);
             }

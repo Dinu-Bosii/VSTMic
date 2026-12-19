@@ -6,6 +6,28 @@
 #include <iostream>
 
 namespace vstmic {
+// Fixed storage even for multi-day runs. Each bin rounds up to 0.1 ms.
+struct PacketTimes {
+    std::array<unsigned, 1002> bins{};
+    unsigned count = 0;
+    void record(double ms) {
+        ++bins[ms > 100 ? 1001u : unsigned(std::ceil(ms * 10))];
+        ++count;
+    }
+    void report(const wchar_t* name) const {
+        if (!count) return;
+        std::wcout << name << L" ms (p50/p95/p99/p99.9):";
+        unsigned cumulative = 0, i = 0;
+        for (unsigned rank : {500, 950, 990, 999}) {
+            while (1000ull * cumulative < 1ull * count * rank)
+                cumulative += bins[i++];
+            if (i == bins.size()) std::wcout << L" >100";
+            else std::wcout << L" " << (i - 1) / 10.;
+        }
+        std::wcout << L'\n';
+    }
+};
+
 // Opt-in pacing harness. Never open devices or access per-instance snapshots.
 inline int soak(unsigned seconds) {
     using namespace std::chrono;
@@ -24,6 +46,7 @@ inline int soak(unsigned seconds) {
     std::array<Clock::time_point, 16> submitted{};
     unsigned overBudget = 0, processed = 0, accepted = 0, lateInputs = 0, slowDispatch = 0;
     double maxInputLag = 0, maxDispatch = 0, maxTotal = 0;
+    PacketTimes processing, total;
     double maxMs = 0;
     std::jthread dsp([&](std::stop_token stop) {
         AudioPriority priority;
@@ -36,6 +59,8 @@ inline int soak(unsigned seconds) {
                 if (dispatch > 10) ++slowDispatch;
                 auto delay = chain.process(samples.data(), n);
                 double ms = duration<double, std::milli>(Clock::now()-before).count();
+                processing.record(ms);
+                total.record(dispatch + ms);
                 maxTotal = std::max(maxTotal, dispatch + ms);
                 maxMs = std::max(maxMs, ms);
                 if (ms > 10) ++overBudget;
@@ -45,7 +70,8 @@ inline int soak(unsigned seconds) {
             if (!busy) WaitForSingleObject(work.value, 50);
         }
     });
-    unsigned seed = 42, invalid = 0;
+    unsigned seed = 42;
+    size_t invalid = 0;
     AudioPriority ioPriority;
     const auto origin = Clock::now();
     const unsigned blocks = seconds * 100;
@@ -92,6 +118,8 @@ inline int soak(unsigned seconds) {
     std::wcout << L"Input wakeups >10ms late " << lateInputs << L", max ms " << maxInputLag
                << L", DSP queue waits >10ms " << slowDispatch << L", max ms " << maxDispatch
                << L", max submit-to-processed ms " << maxTotal << L'\n';
+    processing.report(L"DSP");
+    total.report(L"Submit to processed");
     bool plugins = chain.report();
     return plugins && processed == blocks && !invalid && !stats.expired && !stats.fallback &&
         !stats.lost && !stats.underruns && !stats.drops ? 0 : 2;

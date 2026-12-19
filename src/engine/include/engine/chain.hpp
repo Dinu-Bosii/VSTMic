@@ -79,6 +79,10 @@ public:
             const auto& effect = **plugin;
             std::wcout << effect.label() << L" processed: " << effect.processed
                        << L", bypassed: " << effect.bypassed << L'\n';
+            if (effect.bypassed)
+                std::wcout << L"  offline " << effect.offline << L", no budget " << effect.noBudget
+                           << L", reply pending " << effect.pendingReply
+                           << L", worker failure " << effect.failedWorker << L'\n';
             ok = ok && effect.processed && !effect.bypassed;
         }
         return ok;

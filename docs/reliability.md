@@ -75,3 +75,25 @@ Run `recovery_test.exe --measure "<absolute module path>"` in the Release folder
 All seven baseline tests passed before the refactor. The reorganized Release suite passed all ten checks, including independent configuration, UI and IPC tests. See [architecture](architecture.md) and [testing](testing.md).
 
 A 60-second synthetic run through the saved chain processed 6,000 packets per plugin with Effect A and Effect B. No plugin bypasses, fallback frames, expired results, queue losses, underruns, drops or nonfinite samples occurred. One DSP packet exceeded 10 ms, peaking at 19.06 ms. The longest interval from submission to completion was 19.15 ms. The run did not measure physical device latency, sleep recovery or long-term stability.
+
+## Phase 1 reliability and performance · 19 December 2026
+
+The release harness exercised the saved chain using 480-frame packets, fresh Effect A and Effect B workers and synthetic input. Each run submitted 6,000 packets over 60 seconds. The [testing guide](testing.md) defines the counters and measurement boundaries.
+
+| Run | DSP p50 / p95 / p99 / p99.9 (ms) | DSP peak (ms) | Packets over 10 ms | Effect A / Effect B bypasses | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| Baseline with external process sampling | unavailable | 10.73 | 2 | 0 / 3 | Failed |
+| Percentile measurements | 2.9 / 4.5 / 4.9 / 5.3 | 8.12 | 0 | 0 / 0 | Passed |
+| Final with bypass reasons | 2.8 / 4.3 / 4.7 / 5.2 | 8.31 | 0 | 0 / 0 | Passed |
+
+The baseline processed every packet without dry fallback, queue loss, expired results, underruns, drops or nonfinite output. Three Effect B bypasses still failed the run. The old counters cannot attribute those to the worker or the shared deadline. No scheduling or buffer changes were made.
+
+### Resource sample
+
+On a test system with 12 logical processors, external samples five seconds apart covered about 50 seconds including worker initialization. Average CPU as a share of machine capacity was 0.14% for the harness and 0.82% and 2.17% for the two workers. Private allocations at the last sample were 2.31, 2.55 and 86.59 MiB respectively. The larger worker grew from 35.82 MiB during startup. Both worker handle counts were stable at 160 and 191 over the final 40 seconds. These figures exclude the tray, UI and WASAPI. This short sample cannot establish leak freedom or idle host cost.
+
+### Verification and remaining work
+
+Independent review and Release CTest passed all ten tests. The recovery test injected a delayed reply, exit, hang and nonfinite final sample into one simulated worker. It checked unchanged input on failure, increasing retry waits through the five-second delay and successful processing by a second worker during recovery. The soak uses fixed-size timing histograms and a 64-bit invalid-sample count on Windows x64.
+
+Both instrumented runs had zero playback losses, fallback frames and nonfinite samples. Peak submit-to-processed times were 8.14 and 8.33 ms. The two clean runs do not establish a performance improvement or resolve the intermittent bypass. Next, collect a longer trace with bypass reasons and resource samples. Live device reconnection, sleep and resume, end-to-end latency and listening checks remain outstanding.
