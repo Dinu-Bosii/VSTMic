@@ -15,6 +15,27 @@ ctest --preset release
 
 The UI test executable loads a fixed session. The production window excludes the assertions. The IPC test creates its own mapping. Automated checks do not stream from the microphone. The [offline soak](../README.md#build-and-test) uses synthetic samples with the saved chain. Neither validates the physical devices or sleep and resume behaviour.
 
+## Overnight run
+
+Use PowerShell 7 on Windows. Save the desired chain in the Release app, quit the app to avoid competing plugin instances, connect AC power and leave the lid open.
+
+```powershell
+pwsh -NoProfile -File .\scripts\overnight.ps1
+```
+
+The default run lasts eight hours and samples resources approximately every 30 seconds. For a short trial append `-Seconds 60 -Interval 5`. Wait for RUNNING and note the printed results folder. The hidden monitor runs independently of the terminal. Locking Windows and turning off the display are fine. The monitor requests that Windows prevent idle sleep while it runs. Manual sleep, closing the lid, signing out or restarting can invalidate or interrupt the test.
+
+Each run has a folder under `build/soaks/`. To cancel, create an empty file named `STOP` without an extension in that run's folder. Cancellation ends the test early and can leave the audio log incomplete.
+
+| File | Contents |
+| --- | --- |
+| status.txt | Start time, run state and final outcome. A stale RUNNING entry after a reboot means the run was interrupted. |
+| audio.log | Worker startup messages and final DSP, queue and bypass totals |
+| resources.csv | Process IDs, start times, private memory, handles, threads and CPU as a percentage of machine capacity. The first CPU sample for each process is blank. |
+| audio.err and monitor.err | Diagnostic errors from the test and monitor |
+
+Check the audio report even after PASS. Resource samples can miss short-lived workers. Worker PID changes and repeated startup messages can help identify restarts. The report measures the synthetic host and its workers, excluding the tray, UI and hardware.
+
 ## Interpret the offline soak
 
 Run `build/windows/bin/Release/dsp_test.exe --soak 60` for one minute. Use 28800 seconds for eight hours on a machine that will stay awake. Each second submits 100 packets of synthetic stereo audio. The workers load the selected modules without saved snapshots. The timing window starts after the initialization wait.

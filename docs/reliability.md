@@ -97,3 +97,7 @@ On a test system with 12 logical processors, external samples five seconds apart
 Independent review and Release CTest passed all ten tests. The recovery test injected a delayed reply, exit, hang and nonfinite final sample into one simulated worker. It checked unchanged input on failure, increasing retry waits through the five-second delay and successful processing by a second worker during recovery. The soak uses fixed-size timing histograms and a 64-bit invalid-sample count on Windows x64.
 
 Both instrumented runs had zero playback losses, fallback frames and nonfinite samples. Peak submit-to-processed times were 8.14 and 8.33 ms. The two clean runs do not establish a performance improvement or resolve the intermittent bypass. Next, collect a longer trace with bypass reasons and resource samples. Live device reconnection, sleep and resume, end-to-end latency and listening checks remain outstanding.
+
+## Overnight launcher trial · 19 December 2026
+
+Independent review verified the [detached launcher](testing.md#overnight-run) with 15 seconds of synthetic processing and three-second resource sampling. The CSV captured the host and both workers. Effect A and Effect B each processed 1,500 packets without bypasses. One DSP packet exceeded 10 ms (16.27 ms peak). Playback had no fallback, expiration, loss, underruns, drops or invalid samples. A separate STOP trial cancelled the run and released the test and worker processes. The Windows wake request succeeded. Actual overnight wakefulness and long-term stability remain unverified.
