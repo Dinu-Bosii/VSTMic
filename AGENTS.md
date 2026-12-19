@@ -23,6 +23,8 @@ Start with [README](README.md) and [architecture](docs/architecture.md). Consult
 
 ## Verification and delivery
 
+For code changes, assign an agent who did not write the implementation to review the diff and run the relevant tests. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
+
 Run from the repository root in PowerShell. A running app may lock executables. Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
 
 ```powershell
