@@ -1,0 +1,51 @@
+#pragma once
+#include "ipc/control.hpp"
+#include <cmath>
+#include <memory>
+
+namespace vstmic {
+// UI-side view of the protocol. An unconnected client supports offline UI tests.
+class EngineClient {
+    std::unique_ptr<Control> mapping;
+    State offline{};
+    State& state() { return mapping ? *mapping->state : offline; }
+public:
+    static constexpr auto slots = State::slots;
+    void connect(const wchar_t* name) { mapping = std::make_unique<Control>(name, false); }
+    bool active() { return state().active != 0; }
+    bool muted() { return state().mute != 0; }
+    bool bypassed() { return state().bypass != 0; }
+    void toggleMute() { state().mute.toggle(); }
+    void toggleBypass() { state().bypass.toggle(); }
+    Status status() { return audioStatus(state()); }
+    LONG inputDb() { return active() ? LONG(state().inputDb) : -96; }
+    LONG outputDb() { return active() && !muted() && !state().test ? LONG(state().outputDb) : -96; }
+
+    enum class Gain { input, output };
+    double gain(Gain side, double saved) {
+        if (!mapping || state().test) return saved;
+        return (side == Gain::input ? state().inputGain : state().outputGain) / 10.;
+    }
+    void setGain(Gain side, double db) {
+        if (!mapping || state().test) return;
+        auto& value = side == Gain::input ? state().inputGain : state().outputGain;
+        value = LONG(std::lround(db * 10));
+    }
+
+    struct Level { LONG db; bool fault; bool editor; };
+    Level level(size_t index) {
+        if (index >= slots || !active()) return {-96, false, false};
+        auto& slot = state().stage[index];
+        return {slot.db, bool(slot.fault), bool(slot.editor)};
+    }
+    void openEditor(size_t index) {
+        if (index >= slots || !active()) return;
+        auto hwnd = static_cast<HWND>(LongToHandle(state().stage[index].editor));
+        DWORD pid = 0;
+        if (GetWindowThreadProcessId(hwnd, &pid)) {
+            AllowSetForegroundWindow(pid);
+            PostMessageW(hwnd, WM_APP + 37, 0, 0);
+        }
+    }
+};
+}

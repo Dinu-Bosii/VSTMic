@@ -1,6 +1,9 @@
-#include "audio/wasapi.hpp"
-#include "engine/control.hpp"
-#include "engine/settings.hpp"
+#include "platform/windows/devices.hpp"
+#include "ipc/control.hpp"
+#include <algorithm>
+#include <cmath>
+#include <winrt/base.h>
+#include "config/settings.hpp"
 #include "tray/icon.hpp"
 #include "tray/retry.hpp"
 #include "tray/relaunch.hpp"

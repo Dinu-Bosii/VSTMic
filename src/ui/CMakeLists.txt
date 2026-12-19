@@ -27,11 +27,22 @@ file(READ Main.xaml layout)
 string(REPLACE "\n" "\n)XAML\"\nLR\"XAML(" layout "${layout}")
 file(READ Row.xaml rowLayout)
 configure_file(layout.hpp.in layout.hpp @ONLY)
-add_executable(VSTMic.UI WIN32 main.cpp "${projection}/winrt/Microsoft.UI.Xaml.h")
-target_include_directories(VSTMic.UI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${projection}" "${sdk}/include")
-target_compile_options(VSTMic.UI PRIVATE /bigobj)
-target_link_libraries(VSTMic.UI PRIVATE vstmic_options windowsapp ole32 uuid comdlg32 comctl32
-    "${sdk}/lib/win10-x64/Microsoft.WindowsAppRuntime.Bootstrap.lib")
+function(add_vstmic_window target)
+    add_executable(${target} WIN32 main.cpp "${projection}/winrt/Microsoft.UI.Xaml.h")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${projection}" "${sdk}/include")
+    target_compile_options(${target} PRIVATE /bigobj)
+    target_link_libraries(${target} PRIVATE vstmic_config vstmic_devices vstmic_ipc windowsapp ole32 uuid comdlg32 comctl32
+        "${sdk}/lib/win10-x64/Microsoft.WindowsAppRuntime.Bootstrap.lib")
+endfunction()
+
+add_vstmic_window(VSTMic.UI)
 add_custom_command(TARGET VSTMic.UI POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${sdk}/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll"
     "$<TARGET_FILE_DIR:VSTMic.UI>" VERBATIM)
+
+if(BUILD_TESTING)
+    add_vstmic_window(ui_test)
+    add_dependencies(ui_test VSTMic.UI)
+    target_compile_definitions(ui_test PRIVATE VSTMIC_UI_TESTS)
+    target_include_directories(ui_test PRIVATE "${PROJECT_SOURCE_DIR}/tests/integration")
+endif()

@@ -1,6 +1,6 @@
 #include "engine/chain.hpp"
 #include "engine/transport.hpp"
-#include "audio/wasapi.hpp"
+#include "platform/windows/wasapi.hpp"
 using namespace vstmic;
 
 HANDLE stopEvent;

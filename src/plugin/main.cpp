@@ -1,5 +1,5 @@
-#include "audio/priority.hpp"
-#include "plugin/channel.hpp"
+#include "platform/windows/priority.hpp"
+#include "ipc/channel.hpp"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "public.sdk/source/vst/hosting/plugprovider.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"

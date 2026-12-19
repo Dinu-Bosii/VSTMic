@@ -2,7 +2,7 @@
 
 Windows 11 x64 tray utility with selectable WASAPI endpoints and an ordered chain of built-in effects and VST3 modules. New chains include only the built-in high-pass filter, high shelf and compressor. Use **+ Add effect** to choose VST3 modules. Existing explicit chains are preserved. Legacy files without a chain import built-in settings only.
 
-See the [reliability audit](AUDIT.md).
+See the [architecture](docs/architecture.md), [requirements](docs/requirements.md), [reliability audit](docs/reliability.md) and [testing guide](docs/testing.md).
 
 ## Start the tray app
 
@@ -62,34 +62,8 @@ The first configure downloads pinned Windows App SDK and WebView2 metadata packa
 
 CTest runs buffer, pipeline, DSP, settings and worker recovery checks without microphone access or installed plugins.
 
-## Test hardware separately
+See [testing](docs/testing.md) for the suite structure and opt-in hardware checks.
 
-Quit the tray app first. Run these commands in PowerShell.
+## Current limits
 
-    $bin = ".\build\windows\bin\Release"
-    $mic = "Example microphone"
-    & "$bin\VSTMic.Engine.exe" --list
-    & "$bin\VSTMic.Engine.exe" --probe $mic
-
-The probe runs the chain for five seconds and sends silence to the cable. Speak while testing. Check for input and output peaks above zero and no dropped frames, bypasses or underruns. No audio is saved. Use --stress for 30 seconds. A muted mic or quiet room can fail the signal check. Use VSTMic.exe --test for an automatic tray and child-process smoke test with silent output.
-
-For a separate cable check, close calls using CABLE Output first. The following test sends a quiet one-second 997 Hz tone to CABLE Input and measures it on CABLE Output.
-
-    & "$bin\cable_test.exe"
-
-For continuous console routing use --chain instead of --probe. For unprocessed audio use --route. Both transmit live mic audio to the selected output until Ctrl+C.
-
-## Implementation and limits
-
-- **src/ui** contains the native WinUI 3 window, XAML layout and settings editor. CMake generates C++/WinRT bindings and embeds the XAML at build time.
-- **src/tray** contains the Win32 supervisor. It monitors the engine's heartbeat, handles device changes, and owns the engine's job object.
-- **src/audio** contains shared-mode WASAPI endpoints, scheduling, mono buffering with clock correction and built-in effects. The engine requests 48 kHz stereo float, averages channels and duplicates mono to stereo. Capture reserves dry audio in the playback buffer first. Only timely DSP results replace those samples. Global bypass selects dry samples at render time. The initial queue target is 30 ms. Capture packets and render blocks can have different sizes and counts.
-- **src/engine** owns the audio loop and plugin supervision. A missing or unresponsive effect is bypassed, so some audio may be less processed. A late reply is discarded. Workers start in the background. Startup failure, worker exit or a persistent stall triggers independent retries with increasing delays capped at five minutes. Workers share a 10 ms wait budget per DSP packet. VSTMic estimates plugin delay in memory to align bypass and recovery. Compensation supports up to 250 ms per plugin and 500 ms across the chain. Estimates can be unreliable for effects that substantially change the signal.
-- **src/plugin** hosts one stereo VST3 effect per worker. The host uses the first audio effect in each module with its most recent saved state when available. Modules must support 64-bit Windows, stereo float processing and 48 kHz. Unsupported modules are bypassed.
-- **tests** contains synthetic tests and the opt-in cable check.
-- **cmake** pins the SDK. VSTMic uses C++20 with a C++17 compatibility target for the SDK loader.
-
-Automatic sign-in registration remains planned. See [PROJECT.md](PROJECT.md). Reported plugin latency excludes device and queue delays. Buffer counters measure the internal queue only.
-
-
-
+Automatic sign-in registration remains planned. Reported plugin latency excludes device and queue delays. Buffer counters measure the internal queue only. See [architecture](docs/architecture.md) for audio timing and plugin requirements.

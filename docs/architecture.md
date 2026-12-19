@@ -1,0 +1,39 @@
+# VSTMic architecture
+
+The tray supervisor starts the window and the engine. The engine starts one worker process per active VST3 instance. The UI can be rebuilt independently of the DSP code.
+
+```text
+VSTMic.exe
+├── VSTMic.UI.exe
+└── VSTMic.Engine.exe
+    └── VSTMic.Plugin.exe × active VST3 instances
+```
+
+## Runtime
+
+- **src/ui** contains the native WinUI 3 window, XAML layout and settings editor. CMake generates C++/WinRT bindings and embeds the XAML at build time.
+- **src/tray** contains the Win32 supervisor. It monitors the engine's heartbeat, handles device changes, and owns the engine's job object.
+- **src/audio** handles buffering, packet transport and delay compensation. **src/platform** owns Windows endpoint discovery, shared-mode WASAPI streams and priority scheduling. The engine requests 48 kHz stereo float, averages channels and duplicates mono to stereo. Capture reserves dry audio in the playback buffer first. Only timely DSP results replace those samples. Global bypass selects dry samples at render time. The initial queue target is 30 ms. Capture packets and render blocks can have different sizes and counts.
+- **src/engine** owns the audio loop and plugin supervision. A missing or unresponsive effect is bypassed, so some audio may be less processed. A late reply is discarded. Workers start in the background. Startup failure, worker exit or a persistent stall triggers independent retries with increasing delays capped at five minutes. Workers share a 10 ms wait budget per DSP packet. VSTMic estimates plugin delay in memory to align bypass and recovery. Compensation supports up to 250 ms per plugin and 500 ms across the chain. Estimates can be unreliable for effects that substantially change the signal.
+- **src/plugin** hosts one stereo VST3 effect per worker. The host uses the first audio effect in each module with its most recent saved state when available. Modules must support 64-bit Windows, stereo float processing and 48 kHz. Unsupported modules are bypassed.
+- **tests** contains synthetic tests and the opt-in cable check.
+## Source boundaries
+
+[CMake targets](../src/CMakeLists.txt) export module-specific include directories. For example, include `dsp/dsp.hpp` through `vstmic_dsp`. Avoid global source include paths. The Steinberg loader uses C++17 for compatibility. Application code uses C++20.
+
+| Responsibility | Entry point | Change here when |
+| --- | --- | --- |
+| Configuration | [settings.cpp](../src/config/settings.cpp) | Changing JSON, legacy import, validation or backup recovery |
+| Parameters | [parameters.hpp](../src/config/include/config/parameters.hpp) | Changing defaults, bounds, labels or steps shared by the UI and serializer |
+| Built-in DSP | [dsp.hpp](../src/dsp/include/dsp/dsp.hpp) | Changing filters or compressor maths |
+| Effect construction | [factory.hpp](../src/engine/include/engine/factory.hpp) | Creating a processor from a saved stage |
+| Engine | [chain.hpp](../src/engine/include/engine/chain.hpp) and [transport.hpp](../src/engine/include/engine/transport.hpp) | Changing DSP sequencing or the I/O handoff |
+| Devices | [devices.hpp](../src/platform/include/platform/windows/devices.hpp) | Changing endpoint discovery or feedback detection |
+| Control protocol | [control.hpp](../src/ipc/include/ipc/control.hpp) and [client.hpp](../src/ipc/include/ipc/client.hpp) | Changing commands, engine status or meters |
+| Worker protocol | [channel.hpp](../src/ipc/include/ipc/channel.hpp) | Changing request and reply events or audio blocks |
+| Plugin state | [snapshot.hpp](../src/plugin/include/plugin/snapshot.hpp) | Changing processor and controller snapshots |
+| Settings window | [settings_view.hpp](../src/ui/settings_view.hpp) | Coordinating routing, effect rows, live controls and save behaviour |
+
+The DSP target consumes parameter definitions without linking the JSON implementation. The UI and tray enumerate endpoints independently of stream creation. The UI reads and writes live controls through EngineClient. Keep mapping layouts compatible across all executables and deploy the binaries together.
+
+Construct processors before streaming. Keep file access, JSON, plugin loading and UI work off the audio path. Gain changes take effect live. Saving a routing or effect change requests an engine restart.
