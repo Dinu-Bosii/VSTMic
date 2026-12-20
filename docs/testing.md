@@ -53,6 +53,16 @@ A plugin bypass retains audio from earlier stages. A dry fallback uses the unpro
 
 Treat a nonzero exit as a failed check. A packet over 10 ms alone does not fail the run. The harness drains outstanding DSP results at the end without playing out the remaining queue. It permits silence, so a pass alone cannot verify audible quality.
 
+## Measure delay with saved plugin settings
+
+Use a private working folder with copies of `dsp_test.exe`, `VSTMic.Plugin.exe`, `VSTMic.json` and the matching `PluginState` folder. Use binaries from the same build. Provide up to 60 seconds of mono 48 kHz little-endian 32-bit floating-point speech without a file header. Synthetic speech works well for voice gates.
+
+```powershell
+.\dsp_test.exe --speech 60 speech.raw
+```
+
+This mode repeats the clip for the requested duration, carries over the configured gains and restores the copied snapshots. Missing snapshots, a final state warning or a silent render fail the check. Compare the reported and measured alignment in frames. At 48 kHz, divide frames by 48 for milliseconds. Unconfirmed means the signal did not yield a confident measurement. The 10 ms statistic tracks the packet interval. The worker deadline is nominally 16 ms from submission. Neither is the plugin's lookahead.
+
 ## Test hardware separately
 
 Select and save both devices in VSTMic, then quit the tray app. In PowerShell, list the devices and enter the exact microphone name shown after `Capture:`.

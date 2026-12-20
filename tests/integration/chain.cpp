@@ -8,14 +8,21 @@ using namespace vstmic;
 int main(int argc, char** argv) {
     winrt::init_apartment();
     if (argc != 1) {
-        if (argc != 3 || std::string_view(argv[1]) != "--soak") return 64;
+        bool speech = argc == 4 && std::string_view(argv[1]) == "--speech";
+        if (!speech && (argc != 3 || std::string_view(argv[1]) != "--soak")) return 64;
         std::string_view value(argv[2]);
         unsigned seconds = 0;
         auto parsed = std::from_chars(value.data(), value.data()+value.size(), seconds);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data()+value.size() ||
             seconds < 1 || seconds > 259200) return 64;
-        return soak(seconds);
+        return soak(seconds, speech ? argv[3] : nullptr);
     }
+    using namespace std::chrono_literals;
+    const auto submitted = SignalChain::Clock::now();
+    if (SignalChain::remainingMs(submitted, submitted + 11ms) != 5 ||
+        SignalChain::remainingMs(submitted, submitted + 15500us) != 1 ||
+        SignalChain::remainingMs(submitted, submitted + 16ms) != 0 ||
+        SignalChain::remainingMs(submitted, submitted + 24ms) != 0) return 18;
     auto settings = parseSettings("{}");
     // Monitoring indices follow saved rows, even when disabled rows are skipped.
     State state{};

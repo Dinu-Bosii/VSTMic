@@ -7,10 +7,26 @@ using namespace vstmic;
 // Simulate a worker which warms up normally and fails on a sentinel sample.
 int simulate(const wchar_t* name) {
     Channel ipc(name, false);
+    bool echo = false, delayed = false;
+    float previous[240]{};
     SetEvent(ipc.ready.value);
     while (WaitForSingleObject(ipc.request.value, 5000) == WAIT_OBJECT_0) {
         auto& b = *ipc.block;
         if (!b.frames) return 0;
+        if (b.input[0] == -7) delayed = true;
+        if (b.input[0] == -6) { delayed = false; echo = true; ++b.parameterRevision; }
+        if (delayed && b.frames == 480) {
+            std::copy_n(previous, 240, b.output);
+            std::copy_n(b.input, 720, b.output + 240);
+            std::copy_n(b.input + 720, 240, previous);
+            SetEvent(ipc.ready.value);
+            continue;
+        }
+        if (echo) {
+            std::copy_n(b.input, 2*b.frames, b.output);
+            SetEvent(ipc.ready.value);
+            continue;
+        }
         if (b.input[0] == -4) { b.latency = 120; ++b.latencyRevision; }
         if (b.input[0] == -1) return 42;
         if (b.input[0] == -2) Sleep(3000);
@@ -45,7 +61,7 @@ int checkContinuity() {
     Handle entered(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     Handle release(CreateEventW(nullptr, TRUE, FALSE, nullptr));
     std::jthread dsp([&] {
-        audio.processOne([&](auto& packet, unsigned n) {
+        audio.processOne([&](auto& packet, unsigned n, auto) {
             SetEvent(entered.value);
             WaitForSingleObject(release.value, 1000);
             first.apply(packet.data(), n);
@@ -80,7 +96,7 @@ int checkRouting() {
     for (int i = 0; i < 3; ++i) {
         state.mute = i == 2;
         audio.submit(samples, 480, [] {});
-        if (!audio.processOne([](auto& data, unsigned n) {
+        if (!audio.processOne([](auto& data, unsigned n, auto) {
             for (unsigned j = 0; j < 2*n; ++j) data[j] *= 2;
             return 0u;
         })) return 17;
@@ -208,5 +224,23 @@ int wmain(int argc, wchar_t** argv) {
     // At the boundary the offset starts at the last wet value and decays
     // over 240 frames. The first 120 frames refill the new worker delay.
     if (packet[0] != 0.25f || packet[120] != 0.1875f || packet[958] != 0.25f) return 30;
+    unsigned seed = 7;
+    auto calibrate = [&] {
+        for (int block = 0; block < 1000 && !effect.hasMeasurement(); ++block) {
+            for (auto& sample : packet) {
+                seed = seed * 1664525u + 1013904223u;
+                sample = float(seed >> 8) / 16777216.f - 0.5f;
+            }
+            if (!effect.process(packet, 480, 1000)) return false;
+            Sleep(2);
+        }
+        return effect.hasMeasurement();
+    };
+    packet[0] = -7;
+    if (!effect.process(packet, 480, 1000) || !calibrate() || effect.latency() != 120) return 37;
+    // Remove the real delay while continuing to report 120 frames.
+    packet[0] = -6;
+    if (!effect.process(packet, 480, 1000) || effect.hasMeasurement() || effect.latency() != 120) return 38;
+    if (!calibrate() || effect.latency()) return 39;
     return 0;
 }

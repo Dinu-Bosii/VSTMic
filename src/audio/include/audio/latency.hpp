@@ -57,7 +57,7 @@ public:
         output.fill(0);
         reset();
         if (!a || !b || std::abs(int(*a) - int(*b)) > 4) return {};
-        return a;
+        return (*a + *b + 1) / 2;
     }
 };
 

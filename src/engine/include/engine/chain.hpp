@@ -37,9 +37,15 @@ public:
             if (auto plugin = std::get_if<Plugin>(&node.processor)) (*plugin)->waitUntilLoaded();
     }
 
-    unsigned process(float* samples, unsigned frames) {
-        using Clock = std::chrono::steady_clock;
-        const auto deadline = Clock::now() + std::chrono::milliseconds(10);
+    using Clock = std::chrono::steady_clock;
+    // At 480 frames per packet, the 30 ms queue typically has 20 ms left
+    // after render. Target 16 ms including dispatch and earlier stages.
+    static DWORD remainingMs(Clock::time_point submitted, Clock::time_point now) {
+        auto left = std::chrono::ceil<std::chrono::milliseconds>(submitted + std::chrono::milliseconds(16) - now);
+        return left.count() > 0 ? DWORD(left.count()) : 0;
+    }
+
+    unsigned process(float* samples, unsigned frames, Clock::time_point submitted = Clock::now()) {
         if (state.mute) std::fill_n(samples, frames * 2, 0.f);
         LONG faults = 0, warning = 0;
         unsigned latency = 0;
@@ -50,8 +56,7 @@ public:
             else if (auto* comp = std::get_if<Compressor>(&node.processor)) comp->apply(samples, frames);
             else {
                 auto& effect = std::get<Plugin>(node.processor);
-                auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-                bool failed = !effect->process(samples, frames, left.count() > 0 ? DWORD(left.count()) : 0);
+                bool failed = !effect->process(samples, frames, remainingMs(submitted, Clock::now()));
                 warning = std::max(warning, effect->stateWarning());
                 latency += effect->latency();
                 if (failed) ++faults;
@@ -78,7 +83,9 @@ public:
             if (!plugin) continue;
             const auto& effect = **plugin;
             std::wcout << effect.label() << L" processed: " << effect.processed
-                       << L", bypassed: " << effect.bypassed << L'\n';
+                       << L", bypassed: " << effect.bypassed
+                       << L", alignment frames: " << effect.latency()
+                       << (effect.hasMeasurement() ? L" measured" : L" unconfirmed") << L'\n';
             if (effect.bypassed)
                 std::wcout << L"  offline " << effect.offline << L", no budget " << effect.noBudget
                            << L", reply pending " << effect.pendingReply

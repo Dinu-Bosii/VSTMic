@@ -4,6 +4,7 @@
 #include "platform/windows/priority.hpp"
 #include <chrono>
 #include <iostream>
+#include <fstream>
 
 namespace vstmic {
 // Fixed storage even for multi-day runs. Each bin rounds up to 0.1 ms.
@@ -28,22 +29,32 @@ struct PacketTimes {
     }
 };
 
-// Opt-in pacing harness. Never open devices or access per-instance snapshots.
-inline int soak(unsigned seconds) {
+// --speech explicitly uses saved plugin settings. Neither mode opens audio devices.
+inline int soak(unsigned seconds, const char* speechPath) {
     using namespace std::chrono;
     using Clock = steady_clock;
     auto session = loadSettings();
-    for (auto& stage : session.stages) stage.id.clear();
+    std::vector<float> speech;
+    if (speechPath) {
+        std::ifstream file(speechPath, std::ios::binary | std::ios::ate);
+        auto bytes = std::streamoff(file.tellg());
+        if (bytes <= 0 || bytes % sizeof(float) || bytes > 48000 * 60 * 4) return 64;
+        speech.resize(size_t(bytes) / sizeof(float));
+        if (!file.seekg(0).read(reinterpret_cast<char*>(speech.data()), bytes)) return 64;
+        for (auto sample : speech) if (!std::isfinite(sample)) return 64;
+        for (auto& stage : session.stages)
+            if (stage.enabled && stage.kind == L"vst3" && !std::filesystem::exists(
+                settingsPath().parent_path() / "PluginState" / (stage.id + L".bin"))) return 65;
+    } else for (auto& stage : session.stages) stage.id.clear();
     State state{};
+    state.inputGain = LONG(std::lround(session.inputGain * 10));
+    state.outputGain = LONG(std::lround(session.outputGain * 10));
     SignalChain chain(state, session, true);
     chain.waitForProbe();
     auto audio = std::make_unique<AudioTransport>(state);
     Handle work(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     Handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                                        TIMER_MODIFY_STATE | SYNCHRONIZE));
-    // Each timestamp is published before its corresponding queue entry.
-    // The test has one producer and one consumer, with at most eight in flight.
-    std::array<Clock::time_point, 16> submitted{};
     unsigned overBudget = 0, processed = 0, accepted = 0, lateInputs = 0, slowDispatch = 0;
     double maxInputLag = 0, maxDispatch = 0, maxTotal = 0;
     PacketTimes processing, total;
@@ -51,13 +62,12 @@ inline int soak(unsigned seconds) {
     std::jthread dsp([&](std::stop_token stop) {
         AudioPriority priority;
         while (!stop.stop_requested()) {
-            bool busy = audio->processOne([&](auto& samples, unsigned n) {
+            bool busy = audio->processOne([&](auto& samples, unsigned n, auto queued) {
                 auto before = Clock::now();
-                const auto queued = submitted[processed % submitted.size()];
                 double dispatch = duration<double, std::milli>(before - queued).count();
                 maxDispatch = std::max(maxDispatch, dispatch);
                 if (dispatch > 10) ++slowDispatch;
-                auto delay = chain.process(samples.data(), n);
+                auto delay = chain.process(samples.data(), n, queued);
                 double ms = duration<double, std::milli>(Clock::now()-before).count();
                 processing.record(ms);
                 total.record(dispatch + ms);
@@ -90,12 +100,15 @@ inline int soak(unsigned seconds) {
         audio->drain();
         float samples[960];
         for (unsigned i = 0; i < 480; ++i) {
+            if (!speech.empty()) {
+                samples[2*i] = samples[2*i+1] = speech[(480ull * index + i) % speech.size()];
+                continue;
+            }
             seed = seed * 1664525u + 1013904223u;
             double t = (index % 100 * 480 + i) / 48000.;
             samples[2*i] = samples[2*i+1] = float(0.1 * std::sin(2 * std::numbers::pi * 180 * t)
                 + 0.04 * (double(seed >> 8)/16777216. - 0.5));
         }
-        submitted[accepted % submitted.size()] = Clock::now();
         audio->submit(samples, 480, [&]{ ++accepted; SetEvent(work.value); });
         auto out = audio->render(480);
         for (int i = 0; i < 960; ++i) if (!std::isfinite(out[i])) ++invalid;
@@ -121,6 +134,7 @@ inline int soak(unsigned seconds) {
     processing.report(L"DSP");
     total.report(L"Submit to processed");
     bool plugins = chain.report();
+    if (speechPath && (state.stateWarning || !stats.outputPeak)) return 65;
     return plugins && processed == blocks && !invalid && !stats.expired && !stats.fallback &&
         !stats.lost && !stats.underruns && !stats.drops ? 0 : 2;
 }

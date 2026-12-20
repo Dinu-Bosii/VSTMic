@@ -102,11 +102,13 @@ public:
     tresult PLUGIN_API beginEdit(ParamID) override { return kResultOk; }
     tresult PLUGIN_API performEdit(ParamID id, ParamValue value) override {
         changes.addChange(id, value, 0);
+        parameterChanged.store(true);
         edited = true;
         if (hwnd) SetTimer(hwnd, 1, 500, nullptr);
         return kResultOk;
     }
     tresult PLUGIN_API endEdit(ParamID) override { return kResultOk; }
+    std::atomic<bool> parameterChanged{false};
     bool takeLatencyChange() { return latencyChanged.exchange(false); }
     tresult PLUGIN_API restartComponent(int32 flags) override {
         if (flags & kLatencyChanged) latencyChanged.store(true);

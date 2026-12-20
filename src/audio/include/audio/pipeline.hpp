@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include <atomic>
 #include <algorithm>
 #include <cstddef>
@@ -12,6 +13,7 @@ class Pipeline {
     struct Packet {
         unsigned frames, latency;
         size_t start;
+        std::chrono::steady_clock::time_point submittedAt;
         std::array<float, 2 * MaxFrames> samples;
     };
     std::array<Packet, Capacity> packets{};
@@ -24,6 +26,7 @@ public:
         const auto n = submitted.load(std::memory_order_relaxed);
         if (!frames || frames > MaxFrames || n - consumed == Capacity) return false;
         auto& packet = packets[n % Capacity];
+        packet.submittedAt = std::chrono::steady_clock::now();
         packet.frames = frames;
         packet.start = start;
         for (size_t i = 0; i < frames * 2; i += 2) {
@@ -39,7 +42,7 @@ public:
         const auto n = completed.load(std::memory_order_relaxed);
         if (n == submitted.load(std::memory_order_acquire)) return false;
         auto& packet = packets[n % Capacity];
-        packet.latency = process(packet.samples, packet.frames);
+        packet.latency = process(packet.samples, packet.frames, packet.submittedAt);
         completed.store(n+1, std::memory_order_release);
         return true;
     }

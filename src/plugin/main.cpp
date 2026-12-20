@@ -71,6 +71,7 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
                 out[0][i] = out[1][i] = 0;
             }
             params.clearQueue();
+            if (editor.parameterChanged.exchange(false)) ++block.parameterRevision;
             editor.changes.transferChangesTo(params);
             data.inputParameterChanges = &params;
             if (processor->process(data) != kResultOk) break;

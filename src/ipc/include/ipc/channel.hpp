@@ -11,6 +11,7 @@ struct Block {
     float output[limit * 2];
     volatile LONG stateWarning;
     unsigned latencyRevision;
+    unsigned parameterRevision;
 };
 
 struct Channel {

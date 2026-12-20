@@ -90,6 +90,7 @@ public:
     LONG stateWarning() const { return InterlockedCompareExchange(&ipc.block->stateWarning, 0, 0); }
     LONG editor() const { return ipc.block->editor; }
     unsigned latency() const { return ipc.block->latency; }
+    unsigned parameterRevision() const { return ipc.block->parameterRevision; }
     unsigned revision() const { return ipc.block->latencyRevision; }
 
     ~Worker() {
@@ -120,7 +121,7 @@ class Effect {
     std::atomic<bool> measuring{false};
     std::optional<unsigned> measured;
     bool awaiting = false, calibrated = false, newWorker = false;
-    unsigned revision = 0, generation = 0, observedGeneration = 0;
+    unsigned parameterRevision = 0, revision = 0, generation = 0, observedGeneration = 0;
     unsigned cooldown = 0, delay = 0, previousReport = 0;
     std::jthread manager;
 
@@ -205,6 +206,7 @@ public:
     }
 
     unsigned latency() const { return delay; }
+    bool hasMeasurement() const { return calibrated; }
 
     bool process(float* samples, unsigned frames, DWORD budgetMs) {
         if (!frames || frames > Block::limit) return false;
@@ -219,10 +221,20 @@ public:
             previousReport = reported;
             newWorker = false;
             revision = worker->revision();
+            parameterRevision = worker->parameterRevision();
             ++generation;
             alignment->refill();
             calibrated = false;
             cooldown = 0;
+            if (!awaiting) probe->reset();
+        }
+        // Some effects change lookahead without notifying the host. Keep
+        // the old tap until a new observation after the edit is conclusive.
+        if (success && parameterRevision != worker->parameterRevision()) {
+            parameterRevision = worker->parameterRevision();
+            ++generation;
+            calibrated = false;
+            cooldown = 4800;
             if (!awaiting) probe->reset();
         }
         if (awaiting && !measuring.load()) {
@@ -239,7 +251,7 @@ public:
                 awaiting = true;
                 observedGeneration = generation;
                 measuring.store(true);
-                cooldown = 5 * 48000;
+                cooldown = 48000;
                 SetEvent(observation.value);
             }
         }

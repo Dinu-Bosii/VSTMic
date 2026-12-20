@@ -7,7 +7,7 @@ int main() {
     vstmic::Pipeline<4, 2> queue;
     if (queue.submit(nullptr, 5) || queue.submit(nullptr, 0)) return 1;
     if (!queue.submit(nullptr, 4) || !queue.submit(nullptr, 4) || queue.submit(nullptr, 1)) return 2;
-    auto transform = [](auto& data, unsigned frames) {
+    auto transform = [](auto& data, unsigned frames, auto) {
         for (unsigned i = 0; i < frames * 2; ++i) data[i] *= 2;
         return 0u;
     };
