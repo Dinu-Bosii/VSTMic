@@ -16,7 +16,26 @@ namespace {
 using namespace vstmic;
 constexpr auto windowClass = L"VSTMic.Tray.1";
 constexpr UINT trayEvent = WM_APP + 1, devicesChanged = WM_APP + 2, showMenu = WM_APP + 3;
-enum Command { mute = 1, bypass, restart, quit, settings };
+enum Command { mute = 1, bypass, restart, quit, settings, startup };
+
+constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+std::wstring startupCommand() {
+    wchar_t path[260]{};
+    auto length = GetModuleFileNameW(nullptr, path, 260);
+    if (!length || length >= 260) return {};
+    auto command = L"\"" + std::wstring(path) + L"\" --background";
+    return command.size() < 260 ? command : std::wstring{};
+}
+
+LONG readStartup(std::wstring& value) {
+    wchar_t data[261]{};
+    DWORD bytes = sizeof(data);
+    auto result = RegGetValueW(HKEY_CURRENT_USER, runKey, L"VSTMic", RRF_RT_REG_SZ,
+                               nullptr, data, &bytes);
+    if (result == ERROR_SUCCESS) value = data;
+    return result;
+}
+
 const UINT explorerStarted = RegisterWindowMessageW(L"TaskbarCreated");
 
 class Notifications final : public Microsoft::WRL::RuntimeClass<
@@ -135,8 +154,10 @@ class Tray {
     void display(const std::wstring& text, DWORD color, bool add = false) {
         if (!add && status == text) return;
         status = text;
-        if (icon.hIcon) DestroyIcon(icon.hIcon);
-        icon.hIcon = chainIcon(color);
+        if (auto next = chainIcon(color)) {
+            if (icon.hIcon) DestroyIcon(icon.hIcon);
+            icon.hIcon = next;
+        }
         wcsncpy_s(icon.szTip, (L"VSTMic  |  " + text).c_str(), _TRUNCATE);
         if (!Shell_NotifyIconW(add ? NIM_ADD : NIM_MODIFY, &icon) && !add)
             Shell_NotifyIconW(NIM_ADD, &icon);
@@ -332,6 +353,18 @@ class Tray {
             auto levels = L"Mic  " + level(state.inputDb) + L"     Output  " +
                           ((state.mute || testing) ? L"silent" : level(state.outputDb));
             AppendMenuW(popup, MF_DISABLED, 0, levels.c_str());
+            auto diagnostics = CreatePopupMenu();
+            auto metric = [&](const wchar_t* name, LONG value) {
+                auto label = name + std::to_wstring(static_cast<DWORD>(value));
+                AppendMenuW(diagnostics, MF_DISABLED, 0, label.c_str());
+            };
+            metric(L"Captured blocks    ", state.captured);
+            metric(L"Returned DSP blocks    ", state.completed);
+            metric(L"Dry fallback frames    ", state.fallbackFrames);
+            metric(L"Output underruns    ", state.underruns);
+            metric(L"Unavailable plugins now    ", state.faults);
+            if (!AppendMenuW(popup, MF_POPUP, reinterpret_cast<UINT_PTR>(diagnostics), L"Audio &diagnostics"))
+                DestroyMenu(diagnostics);
         }
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(popup, 0, settings, L"&Open VSTMic");
@@ -339,6 +372,17 @@ class Tray {
         AppendMenuW(popup, state.bypass ? MF_CHECKED : 0, bypass, L"&Bypass all effects");
         AppendMenuW(popup, 0, restart, L"&Restart audio and reload settings");
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
+        auto command = startupCommand();
+        std::wstring registered;
+        auto result = readStartup(registered);
+        bool enabled = result == ERROR_SUCCESS && !_wcsicmp(registered.c_str(), command.c_str());
+        bool moved = !enabled && registered.starts_with(L'"') &&
+                     registered.ends_with(L"\\VSTMic.exe\" --background") &&
+                     registered.find(L'"', 1) == registered.size() - std::wstring_view(L"\" --background").size();
+        bool available = !command.empty() && (enabled || moved || result == ERROR_FILE_NOT_FOUND);
+        AppendMenuW(popup, available ? 0 : MF_GRAYED, startup,
+                    enabled ? L"Remove sign-&in registration" :
+                    moved ? L"Update sign-&in registration to this copy" : L"Start in tray at sign-&in");
         AppendMenuW(popup, 0, quit, L"&Quit VSTMic");
         POINT pt{};
         GetCursorPos(&pt);
@@ -350,6 +394,23 @@ class Tray {
         if (action == quit) PostQuitMessage(0);
         if (action == mute) state.mute.toggle();
         if (action == bypass) state.bypass.toggle();
+        if (action == startup && available) {
+            std::wstring current;
+            auto check = readStartup(current);
+            if (check == result && current == registered) {
+                check = enabled ? RegDeleteKeyValueW(HKEY_CURRENT_USER, runKey, L"VSTMic")
+                                : RegSetKeyValueW(HKEY_CURRENT_USER, runKey, L"VSTMic", REG_SZ,
+                                                  command.c_str(), DWORD((command.size() + 1) * sizeof(wchar_t)));
+            } else check = ERROR_RETRY;
+            if (check != ERROR_SUCCESS) {
+                auto warning = icon;
+                warning.uFlags = NIF_INFO;
+                warning.dwInfoFlags = NIIF_WARNING;
+                wcscpy_s(warning.szInfoTitle, L"VSTMic");
+                wcscpy_s(warning.szInfo, L"Could not change sign-in registration. Check Windows startup settings.");
+                Shell_NotifyIconW(NIM_MODIFY, &warning);
+            }
+        }
         if (action == restart) {
             phase(Phase::restarting);
             stop();

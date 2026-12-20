@@ -38,7 +38,7 @@ add_custom_command(TARGET VSTMic.Engine POST_BUILD
     VERBATIM)
 
 add_executable(VSTMic WIN32 tray/main.cpp)
-target_link_libraries(VSTMic PRIVATE vstmic_tray vstmic_config vstmic_devices ole32 uuid shell32 user32 gdi32 windowsapp)
+target_link_libraries(VSTMic PRIVATE vstmic_tray vstmic_config vstmic_devices ole32 uuid shell32 user32 advapi32 gdi32 windowsapp)
 add_dependencies(VSTMic VSTMic.Engine)
 add_subdirectory(ui)
 add_dependencies(VSTMic VSTMic.UI)

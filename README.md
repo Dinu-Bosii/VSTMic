@@ -31,7 +31,11 @@ Left-click the tray chain icon or run VSTMic.exe again to open the WinUI setting
 - **Restart audio and reload settings** restarts the engine and retries unavailable plugins.
 - **Quit VSTMic** removes the icon and closes the engine and workers. Mute and bypass reset on a fresh launch.
 
-Transient engine failures retry with delays up to one minute. Use the tray restart command to retry immediately. The supervisor waits for the selected endpoints and watches for Windows device notifications. Unplugging the mic leaves the tray running. A reconnect should restore routing with the same mute and bypass flags. No startup registration or change to Windows audio defaults is made.
+Transient engine failures retry with delays up to one minute. Use the tray restart command to retry immediately. The supervisor waits for the selected endpoints and watches for Windows device notifications. Unplugging the mic leaves the tray running. A reconnect should restore routing with the same mute and bypass flags. VSTMic leaves Windows audio defaults unchanged.
+
+Open **Audio diagnostics** from the tray during processing for a snapshot. Block counts, dry fallback frames and output underruns reset on engine restart. A difference between captured and returned blocks can include work still in progress. Unavailable plugins is a current count. Reopen the menu to refresh.
+
+Choose **Start in tray at sign-in** to register the current executable for your Windows account. After moving the folder, use **Update sign-in registration to this copy**. Choose **Remove sign-in registration** to opt out. The option is disabled for an unsupported path or a conflicting startup entry. Windows Startup Apps can override this registration.
 
 For tray-only launch use **VSTMic.exe --background**. This option does not register sign-in startup. To preview the window without capturing audio, quit VSTMic first and use **VSTMic.exe --preview**. Preview closes after 30 seconds. Save changes still saves the configuration.
 
@@ -76,12 +80,18 @@ CTest runs buffer, pipeline, DSP, settings and worker recovery checks without mi
 
 See [testing](docs/testing.md) for the suite structure and opt-in hardware checks.
 
+## Portable build
+
+After a Release build with the default SDK checkout, run `./scripts/package.ps1` to create `build/VSTMic-windows-x64.zip`. Extract into a fresh writable folder and run `VSTMic.exe`. The archive contains clean defaults. Extracting over an existing copy can overwrite its settings. Install the x64 Windows App Runtime 1.7 and Visual C++ x64 runtime separately.
+
+The Windows workflow builds and packages the same files on pushes and pull requests. Run the full suite locally for the WinUI check, which the hosted job excludes.
+
 ## License
 
 VSTMic is available under the [MIT License](LICENSE). Third-party dependencies and plugins retain their own licenses.
 
 ## Current limits
 
-Automatic sign-in registration remains planned. Reported plugin latency excludes device and queue delays. Buffer counters measure the internal queue only. See [architecture](docs/architecture.md) for audio timing and plugin requirements.
+Reported plugin latency excludes device and queue delays. Buffer counters measure the internal queue only. See [architecture](docs/architecture.md) for audio timing and plugin requirements.
 
 See the [requirements](docs/requirements.md) and [reliability audit](docs/reliability.md) for project goals and verification results.

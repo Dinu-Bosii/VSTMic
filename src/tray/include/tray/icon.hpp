@@ -14,31 +14,25 @@ inline HICON chainIcon(DWORD rgb) {
     h.biHeight = -size;
     h.biPlanes = 1;
     h.biBitCount = 32;
-    void* bits = nullptr;
-    auto color = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!color) return nullptr;
+    ICONINFO icon{};
+    if (!GetIconInfo(source, &icon)) return CopyIcon(source);
     auto dc = CreateCompatibleDC(nullptr);
-    auto previous = dc ? SelectObject(dc, color) : nullptr;
-    bool drawn = previous && DrawIconEx(dc, 0, 0, source, size, size, 0, nullptr, DI_NORMAL);
-    if (previous) SelectObject(dc, previous);
+    DWORD pixels[size * size]{};
+    HICON result = nullptr;
+    if (dc && icon.hbmColor &&
+        GetDIBits(dc, icon.hbmColor, 0, size, pixels, &info, DIB_RGB_COLORS) == size) {
+        for (auto& pixel : pixels) {
+            DWORD alpha = pixel >> 24;
+            auto scale = [=](DWORD value) { return (value & 255) * alpha / 255; };
+            pixel = (alpha << 24) | (scale(rgb >> 16) << 16) | (scale(rgb >> 8) << 8) | scale(rgb);
+        }
+        if (SetDIBits(dc, icon.hbmColor, 0, size, pixels, &info, DIB_RGB_COLORS) == size)
+            result = CreateIconIndirect(&icon);
+    }
     if (dc) DeleteDC(dc);
-    if (!drawn) {
-        DeleteObject(color);
-        return nullptr;
-    }
-    GdiFlush();
-    auto pixels = static_cast<DWORD*>(bits);
-    for (int i = 0; i < size * size; ++i) {
-        DWORD alpha = pixels[i] >> 24;
-        auto scale = [=](DWORD value) { return (value & 255) * alpha / 255; };
-        pixels[i] = (alpha << 24) | (scale(rgb >> 16) << 16) | (scale(rgb >> 8) << 8) | scale(rgb);
-    }
-    BYTE maskBits[size * size / 8]{};
-    auto mask = CreateBitmap(size, size, 1, 1, maskBits);
-    ICONINFO icon{TRUE, 0, 0, mask, color};
-    auto result = CreateIconIndirect(&icon);
-    DeleteObject(mask);
-    DeleteObject(color);
+    DeleteObject(icon.hbmMask);
+    DeleteObject(icon.hbmColor);
+    if (!result) return CopyIcon(source);
     return result;
 }
 }

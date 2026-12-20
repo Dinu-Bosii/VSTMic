@@ -17,7 +17,7 @@ These are design goals. See the [README](../README.md) for available features, t
 - Preserve native title-bar controls, window dragging, maximize and Snap Layouts. Send the window to the tray only when the caption minimize button is clicked.
 - Continue processing while hidden. Restore the existing window on relaunch. Closing the window or choosing Quit ends processing and releases the devices and workers.
 - Keep mute independent of bypass and preserve both during reconnection. Avoid changing Windows audio defaults.
-- Support an optional future sign-in launch that starts hidden and waits for the selected devices.
+- Support an optional sign-in launch that starts hidden and waits for the selected devices.
 
 ## Reliability checks
 
