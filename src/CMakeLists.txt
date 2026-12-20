@@ -42,3 +42,8 @@ target_link_libraries(VSTMic PRIVATE vstmic_tray vstmic_config vstmic_devices ol
 add_dependencies(VSTMic VSTMic.Engine)
 add_subdirectory(ui)
 add_dependencies(VSTMic VSTMic.UI)
+
+foreach(app IN ITEMS VSTMic VSTMic.UI VSTMic.Engine VSTMic.Plugin)
+    target_sources(${app} PRIVATE "${PROJECT_SOURCE_DIR}/assets/VSTMic.rc")
+    target_include_directories(${app} PRIVATE "${PROJECT_SOURCE_DIR}/assets")
+endforeach()

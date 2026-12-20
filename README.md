@@ -24,7 +24,7 @@ If you're starting from source, [build VSTMic](#build-and-test) first. The setti
 
 ## Tray controls and recovery
 
-Left-click the tray microphone or run VSTMic.exe again to open the WinUI settings window. If settings stays unresponsive, opening it again offers to restart just the settings process. Confirming discards unsaved edits. If the tray itself freezes, launch VSTMic.exe again. A confirmed supervisor restart interrupts audio, loses unsaved edits and starts muted. Right-click for quick controls. The menu shows a snapshot of recent peak levels. The tray icon and status bar use green for live audio, blue for startup or testing, amber for a restart, mute or bypass, and red for a disconnected device or engine error. The status bar identifies which device is missing.
+Left-click the tray chain icon or run VSTMic.exe again to open the WinUI settings window. If settings stays unresponsive, opening it again offers to restart just the settings process. Confirming discards unsaved edits. If the tray itself freezes, launch VSTMic.exe again. A confirmed supervisor restart interrupts audio, loses unsaved edits and starts muted. Right-click for quick controls. The menu shows a snapshot of recent peak levels. The tray icon and status bar use green for live audio, blue for startup or testing, amber for a restart, mute or bypass, and red for a disconnected device or engine error. The status bar identifies which device is missing.
 
 - **Mute microphone** silences VSTMic's output. This does not mute other programs using the same output device.
 - **Bypass all effects** sends dry audio while keeping the effects running. Mute takes precedence.

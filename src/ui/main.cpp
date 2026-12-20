@@ -75,6 +75,12 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             window.AppWindow().Resize({910, 826});
             HWND h{};
             check_hresult(window.as<IWindowNative>()->get_WindowHandle(&h));
+            for (int kind : {ICON_SMALL, ICON_BIG}) {
+                int size = GetSystemMetricsForDpi(kind == ICON_SMALL ? SM_CXSMICON : SM_CXICON, GetDpiForWindow(h));
+                auto icon = LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101),
+                                       IMAGE_ICON, size, size, LR_SHARED);
+                if (icon) SendMessageW(h, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon));
+            }
             check_bool(SetPropW(h, L"VSTMic.Settings", HANDLE(1)));
             check_bool(SetWindowSubclass(h, caption, 1, 0));
 #ifdef VSTMIC_UI_TESTS

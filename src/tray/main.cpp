@@ -136,7 +136,7 @@ class Tray {
         if (!add && status == text) return;
         status = text;
         if (icon.hIcon) DestroyIcon(icon.hIcon);
-        icon.hIcon = microphoneIcon(color);
+        icon.hIcon = chainIcon(color);
         wcsncpy_s(icon.szTip, (L"VSTMic  |  " + text).c_str(), _TRUNCATE);
         if (!Shell_NotifyIconW(add ? NIM_ADD : NIM_MODIFY, &icon) && !add)
             Shell_NotifyIconW(NIM_ADD, &icon);

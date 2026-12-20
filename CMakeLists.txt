@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(VSTMic VERSION 0.1.0 LANGUAGES CXX)
+project(VSTMic VERSION 0.1.0 LANGUAGES CXX RC)
 include(CTest)
 include(cmake/Steinberg.cmake)
 
