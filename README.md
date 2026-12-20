@@ -1,20 +1,30 @@
 # VSTMic
 
-Windows 11 x64 tray utility with selectable WASAPI endpoints and an ordered chain of built-in effects and VST3 modules. New chains include only the built-in high-pass filter, high shelf and compressor. Use **+ Add effect** to choose VST3 modules. Existing explicit chains are preserved. Legacy files without a chain import built-in settings only.
+VSTMic is a Windows 11 x64 tray app that processes microphone audio in real time. Start with the built-in high-pass filter, high shelf and compressor, or add your own VST3 effects.
 
-See the [architecture](docs/architecture.md), [requirements](docs/requirements.md), [reliability audit](docs/reliability.md) and [testing guide](docs/testing.md).
+## Choose where to send the audio
+
+VSTMic sends processed audio to a Windows playback device. It doesn't install a virtual microphone.
+
+- **For calls, streaming or recording**, use a virtual audio cable or an audio interface with loopback. Select its playback device as VSTMic's **Output**, then select the corresponding recording device as the microphone in the receiving app.
+- **For listening to your processed mic**, select headphones as VSTMic's **Output**. Start at a low volume and avoid speakers near the microphone to prevent feedback.
+
+For example, if you use VB-Audio Virtual Cable, choose **CABLE Input** in VSTMic and **CABLE Output** in the receiving app. Other drivers use different names.
 
 ## Start the tray app
 
-Pause previous host and any other host sending to the same cable. Double-click **build/windows/bin/Release/VSTMic.exe** or run the following from the project directory in PowerShell.
+If you're starting from source, [build VSTMic](#build-and-test) first. The settings window requires the x64 Windows App Runtime 1.7. Keep the four VSTMic executables, `VSTMic.json` and `Microsoft.WindowsAppRuntime.Bootstrap.dll` together.
 
-    .\build\windows\bin\Release\VSTMic.exe
+1. Launch `VSTMic.exe`. From the repository root, run `.\build\windows\bin\Release\VSTMic.exe` in PowerShell. Processing starts automatically if both saved devices are available.
+2. Under **Audio routing**, select your microphone as **Input** and choose the **Output** for your setup. If either shows **Unavailable**, choose a connected device or use **Refresh devices** after connecting it.
+3. Select **Save changes** if you changed the routing. Speak into the microphone and check the input and output meters.
+4. If you're sending audio to another app, check its microphone meter too. If you hear duplicate audio, check whether another app is sending the same mic to that destination.
 
-This starts live processing. Select **CABLE Output (VB-Audio Virtual Cable)** as the mic in the receiving app. Keep all four VSTMic executables, VSTMic.json and Microsoft.WindowsAppRuntime.Bootstrap.dll together. The settings window uses the x64 Windows App Runtime 1.7.
+## Tray controls and recovery
 
 Left-click the tray microphone or run VSTMic.exe again to open the WinUI settings window. If settings stays unresponsive, opening it again offers to restart just the settings process. Confirming discards unsaved edits. If the tray itself freezes, launch VSTMic.exe again. A confirmed supervisor restart interrupts audio, loses unsaved edits and starts muted. Right-click for quick controls. The menu shows a snapshot of recent peak levels. The tray icon and status bar use green for live audio, blue for startup or testing, amber for a restart, mute or bypass, and red for a disconnected device or engine error. The status bar identifies which device is missing.
 
-- **Mute microphone** silences VSTMic's output. This does not mute other programs sending to the same cable.
+- **Mute microphone** silences VSTMic's output. This does not mute other programs using the same output device.
 - **Bypass all effects** sends dry audio while keeping the effects running. Mute takes precedence.
 - **Restart audio and reload settings** restarts the engine and retries unavailable plugins.
 - **Quit VSTMic** removes the icon and closes the engine and workers. Mute and bypass reset on a fresh launch.
@@ -27,13 +37,13 @@ For tray-only launch use **VSTMic.exe --background**. This option does not regis
 
 The device sliders adjust live application gain from -60 to +18 dB in half-decibel steps. Zero is unity. Use Save changes to persist the levels. Gain-only changes do not restart an active engine. Positive gain can clip. Windows device volume stays unchanged.
 
-The IN and OUT bars show peaks after the corresponding gain. Each row measures that stage's output every 80 ms. Pending rows have not been applied yet. Moving a row keeps it linked to its running instance until Save changes. Fault indicates an effect bypassed due to a processing failure. Mute silences the output but keeps the input meter working.
+The input and output meters show peaks after the corresponding gain. Each row measures that stage's output every 80 ms. Pending rows have not been applied yet. Moving a row keeps it linked to its running instance until Save changes. Fault indicates an effect bypassed due to a processing failure. Mute silences the output but keeps the input meter working.
 
 Use **… → Open plugin settings** on an active VST3 row to show its native editor. Editor changes are live for the current plugin instance. VSTMic automatically saves the plugin's processor and controller data after edits, on closing its editor, and on normal shutdown after use. This requires the plugin to support the VST3 state interfaces. Each instance has its own binary snapshot in PluginState next to the executable. New snapshots include a checksum. The previous revision is kept as a .bin.bak file and is tried automatically if the primary fails. Keep this folder together with VSTMic.json when moving the app. Adjust settings opens built-in controls with direct numeric entry without spinner popups.
 
-Select an input and output in **Routing**. **Refresh devices** rescans connected endpoints. Changes take effect on Save changes. The tray waits for a missing selection instead of switching devices. Use headphones when testing a physical output to avoid acoustic feedback.
-
 Use **+ Add effect** to search built-in effects and installed VST3 modules, or browse for a .vst3 file. Choosing an effect appends it. Drag the six-dot handle to reorder. Click the round button to enable or bypass the effect. Orange means enabled. The **…** menu also offers settings and removal. An empty chain passes audio through unchanged. Mute and bypass take effect immediately. **Save changes** saves the effect settings and briefly restarts audio. The caption minimize button hides the window in the tray and preserves pending edits. Taskbar minimization keeps the window on the taskbar. Closing the main window quits VSTMic, including the engine. Save changes turns orange when host settings differ from the saved configuration. Plugin editor changes save separately.
+
+## Configuration
 
 The first save migrates legacy settings into **VSTMic.json** next to the executable. It stores input and output endpoint IDs and an ordered chain array. Each entry has a type (highpass, shelf, compressor or vst3), an enabled flag, and either the module path or individual built-in parameters. The following ranges apply to each matching built-in stage.
 
@@ -67,3 +77,5 @@ See [testing](docs/testing.md) for the suite structure and opt-in hardware check
 ## Current limits
 
 Automatic sign-in registration remains planned. Reported plugin latency excludes device and queue delays. Buffer counters measure the internal queue only. See [architecture](docs/architecture.md) for audio timing and plugin requirements.
+
+See the [requirements](docs/requirements.md) and [reliability audit](docs/reliability.md) for project goals and verification results.
