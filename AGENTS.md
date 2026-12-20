@@ -25,7 +25,7 @@ Start with [README](README.md) and [architecture](docs/architecture.md). Consult
 
 ## Verification and delivery
 
-For code changes, assign an agent who did not write the implementation to review the diff and run the relevant tests. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
+For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
 
 Run from the repository root in PowerShell. A running app may lock executables. Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
 
