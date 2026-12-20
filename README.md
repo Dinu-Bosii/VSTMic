@@ -41,7 +41,7 @@ For tray-only launch use **VSTMic.exe --background**. This option does not regis
 
 ## Adjust the sound
 
-The device sliders adjust live application gain from -60 to +18 dB in half-decibel steps. Zero is unity. Use Save changes to persist the levels. Gain-only changes do not restart an active engine. Positive gain can clip. Windows device volume stays unchanged.
+The device sliders adjust live application gain from -60 to +18 dB in half-decibel steps. Double-click a slider to reset to zero (unity gain). The segmented meter above each slider shows signal level, with a peak marker held for 800 ms. Hover over the meter for the precise dBFS reading. The orange value below the slider shows gain in dB. Use Save changes to persist the levels. Gain-only changes do not restart an active engine. Positive gain can clip. Windows device volume stays unchanged.
 
 The input and output meters show peaks after the corresponding gain. Each row measures that stage's output every 80 ms. Pending rows have not been applied yet. Moving a row keeps it linked to its running instance until Save changes. Fault indicates an effect bypassed due to a processing failure. Mute silences the output but keeps the input meter working.
 

@@ -26,6 +26,18 @@ void verifySettings(SettingsView& view) {
         view.updateSave();
         if (view.get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Power restore");
     }
+    for (auto* bar : {&*view.inputMeter, &*view.outputMeter}) {
+        bar->update(0, nullptr);
+        bar->update(-12, nullptr);
+        if (bar->status.Text() != L"-12 dB" || bar->tip.Text() != L"-12 dBFS" ||
+            bar->lit != 36 || bar->cells.back().Background() != bar->peak)
+            throw hresult_error(E_FAIL, L"Routing peak hold");
+        bar->until = 0;
+        bar->update(-12, nullptr);
+        if (bar->cells.back().Background() != bar->idle) throw hresult_error(E_FAIL, L"Peak expiry");
+        bar->update(-96, nullptr);
+        if (bar->status.Text() != L"Silent") throw hresult_error(E_FAIL, L"Routing silence");
+    }
     auto initialRoute = view.routingKey();
     view.get<Slider>(L"MicGain").Value(-3.5);
     if (view.routingKey() != initialRoute) throw hresult_error(E_FAIL, L"Gain changed routing");

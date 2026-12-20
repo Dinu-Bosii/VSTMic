@@ -1,11 +1,13 @@
 #pragma once
 #include "view.hpp"
+#include <optional>
 #include "rack.hpp"
 #include "routing.hpp"
 
 namespace {
 struct SettingsView : View {
     using Gain = vstmic::EngineClient::Gain;
+    std::optional<StageMeter> inputMeter, outputMeter;
     Rack rack{*this};
     Routing routingView{*this};
     void (*restartAudio)();
@@ -67,9 +69,15 @@ struct SettingsView : View {
     void bind(const vstmic::Session& s) {
         rack.stages = s.stages;
         rack.syncRows();
+        inputMeter.emplace(get<Grid>(L"MicMeter"), get<TextBlock>(L"MicLevel"));
+        outputMeter.emplace(get<Grid>(L"CableMeter"), get<TextBlock>(L"CableLevel"));
         auto bindGain = [&](const wchar_t* name, double saved, Gain side) {
             auto slider = get<Slider>(name);
             slider.Value(recovering ? saved : engine.gain(side, saved));
+            slider.DoubleTapped([](auto const& sender, Input::DoubleTappedRoutedEventArgs const& args) {
+                sender.template as<Slider>().Value(0);
+                args.Handled(true);
+            });
             slider.ValueChanged([this, side](auto const& sender, auto&&) {
                 needsCheck = true;
                 if (!recovering) engine.setGain(side, sender.template as<Slider>().Value());
@@ -120,17 +128,18 @@ struct SettingsView : View {
         get<ToggleButton>(L"Bypass").IsChecked(engine.bypassed());
         auto gainText = [&](const wchar_t* slider, const wchar_t* label) {
             wchar_t text[32]{};
-            swprintf_s(text, L"%+.1f dB", gainDb(get<Slider>(slider).Value()));
-            get<TextBlock>(label).Text(text);
+            auto control = get<Slider>(slider);
+            auto value = get<TextBlock>(label);
+            swprintf_s(text, L"%+.1f dB", gainDb(control.Value()));
+            value.Text(text);
+            double fraction = (control.Value() - control.Minimum()) / (control.Maximum() - control.Minimum());
+            double left = 10 + fraction * (control.ActualWidth() - 20) - value.Width() / 2;
+            value.Margin({std::clamp(left, 0., std::max(0., control.ActualWidth() - value.Width())), 0, 0, 0});
         };
         gainText(L"MicGain", L"MicGainText");
         gainText(L"CableGain", L"CableGainText");
-        auto meter = [](Border bar, TextBlock label, LONG db) {
-            bar.RenderTransform().as<Media::ScaleTransform>().ScaleX(std::clamp((double(db) + 84) / 84, 0., 1.));
-            label.Text(db <= -96 ? L"Silent" : std::to_wstring(db) + L" dBFS");
-        };
-        meter(get<Border>(L"MicMeter"), get<TextBlock>(L"MicLevel"), engine.inputDb());
-        meter(get<Border>(L"CableMeter"), get<TextBlock>(L"CableLevel"), engine.outputDb());
+        inputMeter->update(engine.inputDb(), nullptr);
+        outputMeter->update(engine.outputDb(), nullptr);
         rack.refreshLevels();
         auto status = engine.status();
         if (recovering)

@@ -343,7 +343,7 @@ class Tray {
 
     static std::wstring level(LONG db) {
         if (db <= -96) return L"silent";
-        return std::to_wstring(db) + L" dBFS" + (db >= 0 ? L" (peak)" : L"");
+        return std::to_wstring(db) + L" dB" + (db >= 0 ? L" (peak)" : L"");
     }
 
     void menu() {
