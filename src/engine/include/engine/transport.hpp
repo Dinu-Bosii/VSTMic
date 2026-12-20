@@ -35,7 +35,7 @@ public:
             buffer.push(scratch.data(), n, 2);
             state.captured.increment();
             if (queue.submit(scratch.data(), n, start)) wake();
-            else lost += n;
+            else { lost += n; state.queueLost = LONG(lost); }
             if (samples) samples += n*2;
             frames -= n;
         }
@@ -48,7 +48,10 @@ public:
 
     void drain() {
         queue.drain([&](const float* samples, unsigned n, size_t start, unsigned latency) {
-            if (!buffer.complete(start, samples, n, latency)) expired += n;
+            if (!buffer.complete(start, samples, n, latency)) {
+                expired += n;
+                state.expired = LONG(expired);
+            }
             state.completed.increment();
         });
     }
@@ -65,6 +68,7 @@ public:
         outputPeak = std::max(outputPeak, outputWindow.amplitude());
         renderFrames += frames;
         if (renderFrames >= PeakMeter::interval) {
+            state.dropped = LONG(buffer.drops);
             state.inputDb = inputWindow.readAndResetDb();
             state.outputDb = outputWindow.readAndResetDb();
             renderFrames = 0;

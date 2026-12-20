@@ -77,10 +77,12 @@ int checkContinuity() {
     if (state.fallbackFrames != 480 || state.underruns) return 13;
     for (unsigned i = 0; i < 960; ++i) if (rendered[i] != -2.f) return 14;
     audio.drain();
-    if (audio.stats().expired != 480 || state.completed != 1) return 15;
+    if (audio.stats().expired != 480 || state.expired != 480 || state.completed != 1) return 15;
     audio.submit(samples, 480, [] {});
     rendered = audio.render(480);
     for (unsigned i = 0; i < 960; ++i) if (rendered[i] != 0.125f) return 16;
+    for (int i = 0; i < 6; ++i) audio.render(480);
+    if (state.expired != 480 || !state.underruns) return 17;
     return 0;
 }
 

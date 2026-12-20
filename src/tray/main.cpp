@@ -5,6 +5,7 @@
 #include <winrt/base.h>
 #include "config/settings.hpp"
 #include "tray/icon.hpp"
+#include "tray/diagnostics.hpp"
 #include "tray/retry.hpp"
 #include "tray/relaunch.hpp"
 #include <shellapi.h>
@@ -16,7 +17,25 @@ namespace {
 using namespace vstmic;
 constexpr auto windowClass = L"VSTMic.Tray.1";
 constexpr UINT trayEvent = WM_APP + 1, devicesChanged = WM_APP + 2, showMenu = WM_APP + 3;
-enum Command { mute = 1, bypass, restart, quit, settings, startup };
+enum Command { mute = 1, bypass, restart, quit, settings, startup, copyReport };
+
+bool copyText(HWND owner, const std::wstring& text) {
+    auto bytes = (text.size() + 1) * sizeof(wchar_t);
+    auto memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!memory) return false;
+    auto data = GlobalLock(memory);
+    if (data) {
+        memcpy(data, text.c_str(), bytes);
+        GlobalUnlock(memory);
+        if (OpenClipboard(owner)) {
+            bool copied = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
+            CloseClipboard();
+            if (copied) return true;
+        }
+    }
+    GlobalFree(memory);
+    return false;
+}
 
 constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 std::wstring startupCommand() {
@@ -63,7 +82,8 @@ class Tray {
     ComPtr<IMMDeviceEnumerator> devices;
     ComPtr<Notifications> listener;
     NOTIFYICONDATAW icon{};
-    std::wstring status;
+    std::wstring status, previousReport;
+    unsigned launches = 0;
     HANDLE child = nullptr;
     std::unique_ptr<Handle> ui;
     DWORD uiId = 0;
@@ -185,32 +205,33 @@ class Tray {
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if (!SetInformationJobObject(job->value, JobObjectExtendedLimitInformation, &limits, sizeof limits))
             throw E_FAIL;
-        heartbeat = 0;
-        state.active = 0;
-        state.faults = 0;
-        state.stateWarning = 0;
-        state.heartbeat = 0;
-        progress = {};
-        state.captured = 0;
-        state.completed = 0;
-        state.fallbackFrames = 0;
-        state.underruns = 0;
-        state.stop = 0;
-        state.test = testing;
-        state.inputDb = -96;
-        state.outputDb = -96;
-        idleTicks = 0;
+        auto finished = state.captured ? Diagnostics(state).text() : std::wstring{};
         PROCESS_INFORMATION pi{};
         STARTUPINFOW startup{sizeof(STARTUPINFOW)};
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW |
                             CREATE_SUSPENDED, nullptr, nullptr, &startup, &pi)) throw E_FAIL;
         Handle thread(pi.hThread);
-        if (!AssignProcessToJobObject(job->value, pi.hProcess) || ResumeThread(thread.value) == DWORD(-1)) {
+        auto abortLaunch = [&] {
             TerminateProcess(pi.hProcess, 1);
             CloseHandle(pi.hProcess);
             throw E_FAIL;
-        }
+        };
+        if (!AssignProcessToJobObject(job->value, pi.hProcess)) abortLaunch();
+        if (!finished.empty()) previousReport.swap(finished);
+        state.resetDiagnostics();
+        heartbeat = 0;
+        state.active = 0;
+        state.stateWarning = 0;
+        state.heartbeat = 0;
+        progress = {};
+        state.stop = 0;
+        state.test = testing;
+        state.inputDb = -96;
+        state.outputDb = -96;
+        idleTicks = 0;
+        if (ResumeThread(thread.value) == DWORD(-1)) abortLaunch();
         child = pi.hProcess;
+        ++launches;
         update();
     }
 
@@ -353,18 +374,29 @@ class Tray {
             auto levels = L"Mic  " + level(state.inputDb) + L"     Output  " +
                           ((state.mute || testing) ? L"silent" : level(state.outputDb));
             AppendMenuW(popup, MF_DISABLED, 0, levels.c_str());
-            auto diagnostics = CreatePopupMenu();
-            auto metric = [&](const wchar_t* name, LONG value) {
-                auto label = name + std::to_wstring(static_cast<DWORD>(value));
-                AppendMenuW(diagnostics, MF_DISABLED, 0, label.c_str());
-            };
-            metric(L"Captured blocks    ", state.captured);
-            metric(L"Returned DSP blocks    ", state.completed);
-            metric(L"Dry fallback frames    ", state.fallbackFrames);
-            metric(L"Output underruns    ", state.underruns);
-            metric(L"Unavailable plugins now    ", state.faults);
-            if (!AppendMenuW(popup, MF_POPUP, reinterpret_cast<UINT_PTR>(diagnostics), L"Audio &diagnostics"))
-                DestroyMenu(diagnostics);
+        }
+        Diagnostics snapshot(state);
+        auto report = L"VSTMic  |  " + status + L"\r\nEngine launches    " + std::to_wstring(launches) +
+                      L"\r\nLatest engine\r\n" + snapshot.text();
+        if (!previousReport.empty()) report += L"\r\nPrevious engine with audio\r\n" + previousReport;
+
+        auto submenu = [](HMENU parent, const wchar_t* title) {
+            auto menu = CreatePopupMenu();
+            if (menu && !AppendMenuW(parent, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), title)) {
+                DestroyMenu(menu);
+                return HMENU{};
+            }
+            return menu;
+        };
+        if (auto diagnostics = submenu(popup, L"Audio &diagnostics")) {
+            for (auto& line : snapshot.metrics) AppendMenuW(diagnostics, MF_DISABLED, 0, line.c_str());
+            for (auto& plugin : snapshot.plugins) {
+                if (auto detail = submenu(diagnostics, plugin.front().c_str()))
+                    for (size_t i = 1; i < plugin.size(); ++i)
+                        AppendMenuW(detail, MF_DISABLED, 0, plugin[i].c_str());
+            }
+            AppendMenuW(diagnostics, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(diagnostics, 0, copyReport, L"&Copy diagnostics report");
         }
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(popup, 0, settings, L"&Open VSTMic");
@@ -390,6 +422,7 @@ class Tray {
         int action = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, nullptr);
         DestroyMenu(popup);
         PostMessageW(window, WM_NULL, 0, 0);
+        if (action == copyReport && !copyText(window, report)) MessageBeep(MB_ICONWARNING);
         if (action == settings) openSettings();
         if (action == quit) PostQuitMessage(0);
         if (action == mute) state.mute.toggle();

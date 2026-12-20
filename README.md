@@ -33,7 +33,11 @@ Left-click the tray chain icon or run VSTMic.exe again to open the WinUI setting
 
 Transient engine failures retry with delays up to one minute. Use the tray restart command to retry immediately. The supervisor waits for the selected endpoints and watches for Windows device notifications. Unplugging the mic leaves the tray running. A reconnect should restore routing with the same mute and bypass flags. VSTMic leaves Windows audio defaults unchanged.
 
-Open **Audio diagnostics** from the tray during processing for a snapshot. Block counts, dry fallback frames and output underruns reset on engine restart. A difference between captured and returned blocks can include work still in progress. Unavailable plugins is a current count. Reopen the menu to refresh.
+Right-click the tray icon and open **Audio diagnostics**. Reopen the menu to refresh. **Copy diagnostics report** copies the displayed snapshot and, when available, the previous engine session with audio. The report uses chain positions instead of names and excludes audio, paths and device identifiers. Restarting the tray clears its history.
+
+- **Dry fallback frames** count frames played without a ready DSP result. Queue rejections, late results and overflow help explain losses. These counts can overlap. An output underrun means the internal playback buffer ran short.
+- **Stage** numbers count from the top of the saved chain, including disabled rows. Each enabled VST3 stage shows alignment delay (48 frames per millisecond) and whether it was measured. This excludes device and queue delays.
+- **Offline** includes initial loading and recovery. **No DSP budget** means the shared deadline had already elapsed. **Reply pending** means a worker had not responded in time. **Worker failure** counts failed processing attempts that triggered recovery. Counts are blocks, not seconds or crash counts.
 
 Choose **Start in tray at sign-in** to register the current executable for your Windows account. After moving the folder, use **Update sign-in registration to this copy**. Choose **Remove sign-in registration** to opt out. The option is disabled for an unsupported path or a conflicting startup entry. Windows Startup Apps can override this registration.
 

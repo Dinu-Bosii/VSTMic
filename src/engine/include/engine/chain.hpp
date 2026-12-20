@@ -63,6 +63,17 @@ public:
                 if (node.slot) {
                     node.slot->editor = effect->editor();
                     node.slot->fault = failed;
+                    if (publish) {
+                        auto& stats = state.plugins[node.slot - state.stage];
+                        stats.processed = LONG(effect->processed);
+                        stats.offline = LONG(effect->offline);
+                        stats.noBudget = LONG(effect->noBudget);
+                        stats.pending = LONG(effect->pendingReply);
+                        stats.failures = LONG(effect->failedWorker);
+                        stats.delay = LONG(effect->latency());
+                        stats.measured = effect->hasMeasurement();
+                        stats.present = 1;
+                    }
                 }
             }
             if (node.slot) {

@@ -33,10 +33,28 @@ struct State {
     struct Meter { Counter db, editor, fault; } stage[slots];
     SharedWord<Phase> phase;
     Counter captured, completed, fallbackFrames, underruns, stateWarning;
+    Counter queueLost, expired, dropped;
+    struct PluginStats {
+        Counter present, processed, offline, noBudget, pending, failures, delay, measured;
+    } plugins[slots];
+
+    void resetDiagnostics() {
+        captured = 0;
+        completed = 0;
+        fallbackFrames = 0;
+        underruns = 0;
+        queueLost = 0;
+        expired = 0;
+        dropped = 0;
+        faults = 0;
+        for (auto& slot : stage) slot.fault = 0;
+        // The DSP publishes every field before setting present on the first update.
+        for (auto& plugin : plugins) plugin.present = 0;
+    }
 };
 
 static_assert(std::is_standard_layout_v<State> && std::is_trivially_destructible_v<State>);
-static_assert(sizeof(State) == (17 + 3 * State::slots) * sizeof(LONG));
+static_assert(sizeof(State) == (20 + 11 * State::slots) * sizeof(LONG));
 
 // Sample once per supervisor tick. Packet progress is independent of audio level.
 struct Progress {
@@ -99,12 +117,16 @@ struct Control {
     Handle mapping;
     State* state;
     Control(const wchar_t* name, bool owner)
+        : Control(std::wstring(name) + L".v2", owner) {}
+private:
+    Control(const std::wstring& name, bool owner)
         : mapping(owner ? CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
-                                            0, sizeof(State), name)
-                        : OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name)),
+                                            0, sizeof(State), name.c_str())
+                        : OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name.c_str())),
           state(static_cast<State*>(MapViewOfFile(mapping.value, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(State)))) {
         if (!state) throw std::runtime_error("Cannot map engine controls");
     }
+public:
     ~Control() { UnmapViewOfFile(state); }
 };
 }

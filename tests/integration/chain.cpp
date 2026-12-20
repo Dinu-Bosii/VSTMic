@@ -39,5 +39,14 @@ int main(int argc, char** argv) {
     if (state.stage[1].db != -6) return 17;
     chain.process(samples.data(), 480);
     if (samples[1] != 0 || state.stage[1].db != -96) return 12;
+    // A missing third-party effect must publish offline bypasses at its saved position.
+    State offline{};
+    settings.stages[1].kind = L"vst3";
+    settings.stages[1].path = L"missing-diagnostics-test.vst3";
+    SignalChain unavailable(offline, settings, true);
+    for (int i = 0; i < 8; ++i) unavailable.process(samples.data(), 480);
+    if (offline.plugins[0].present || !offline.plugins[1].present || offline.plugins[2].present ||
+        offline.plugins[1].offline != 8 || offline.plugins[1].processed || !offline.stage[1].fault)
+        return 19;
     return 0;
 }

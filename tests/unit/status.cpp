@@ -1,5 +1,6 @@
 #include "ipc/control.hpp"
 #include "tray/retry.hpp"
+#include "tray/diagnostics.hpp"
 #include <string_view>
 
 // Use the actual named mapping in two processes, with independent writers.
@@ -13,6 +14,20 @@ static void exercise(vstmic::State& state) {
 
 int wmain(int argc, wchar_t** argv) {
     using namespace vstmic;
+    State sample{};
+    auto& plugin = sample.plugins[2];
+    plugin.present = 1;
+    plugin.delay = 2400;
+    plugin.noBudget = 7;
+    plugin.pending = 4;
+    sample.queueLost = 480;
+    sample.stage[2].fault = 1;
+    auto report = Diagnostics(sample).text();
+    if (report.find(L"Stage 3 (bypassed)    2400 frames unconfirmed") == std::wstring::npos ||
+        report.find(L"No DSP budget    7") == std::wstring::npos || report.find(L"Reply pending    4") == std::wstring::npos ||
+        report.find(L"Queue rejected frames    480") == std::wstring::npos) return 40;
+    sample.resetDiagnostics();
+    if (!Diagnostics(sample).plugins.empty() || sample.queueLost || sample.stage[2].fault) return 41;
     if (argc == 2) {
         Control peer(argv[1], false);
         peer.state->active = 1;

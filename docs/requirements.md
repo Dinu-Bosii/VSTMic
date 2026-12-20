@@ -31,6 +31,10 @@ These are design goals. See the [README](../README.md) for available features, t
 | Windows Explorer restarts | Restore the tray icon without interrupting processing. |
 | Quit and immediately relaunch | Open normally with the saved chain and no leftover process holding the device. |
 
+## Diagnostics
+
+Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and measured or unconfirmed alignment delay. Keep a shareable snapshot of the last streaming session across engine restarts. Keep identifiers, audio and plugin state out of reports. Never block playback to format or copy them.
+
 ## Roadmap
 
 After latency and recovery validation, prioritize diagnostics and observability, everyday controls, development infrastructure, then visual identity and distribution. The selected icon concept B uses two horizontal interlocking orange links with three waveform bars in the center.

@@ -79,3 +79,10 @@ The optional cable check specifically requires VB-Audio Virtual Cable with its s
     & "$bin\cable_test.exe"
 
 For continuous console routing use --chain instead of --probe. For unprocessed audio use --route. Both transmit live mic audio to the selected output until Ctrl+C.
+
+## Checking tray diagnostics
+
+1. While streaming, open **Audio diagnostics** from the tray. Check that the enabled VST3 positions match the saved chain, counting disabled rows. Reopen after a few seconds and check for increasing block counts.
+2. Select **Copy diagnostics report** and paste into a local editor. Check that the snapshot contains no endpoint names, plugin names, file paths or audio. The action replaces the clipboard.
+3. When safe to interrupt audio, restart the engine from the tray. Check that the new counters start fresh and the copied report retains the previous streaming session. Quit the tray and relaunch to verify the history is gone.
+4. Compare a rising fallback count with queue rejections, late DSP results and underruns. A plugin can bypass a block without causing a transport fallback. A bypass during initial load alone does not establish a plugin crash.
