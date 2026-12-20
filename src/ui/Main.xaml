@@ -5,6 +5,29 @@
         <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#18191B"/>
         <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FF873C"/>
         <FontFamily x:Key="ContentControlThemeFontFamily">Bahnschrift</FontFamily>
+        <ControlTemplate x:Key="GainFader" TargetType="Slider">
+            <Grid x:Name="SliderContainer" Height="28" Background="Transparent">
+                <Grid x:Name="HorizontalTemplate">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Rectangle x:Name="HorizontalTrackRect" Grid.ColumnSpan="3" Height="4" Fill="#414448"/>
+                    <Rectangle x:Name="HorizontalDecreaseRect" Height="4" Fill="#FF873C"/>
+                    <Thumb x:Name="HorizontalThumb" Grid.Column="1" Width="20" Height="28"
+                           AutomationProperties.AccessibilityView="Raw">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Grid Background="Transparent">
+                                    <Border Width="12" Height="16" Background="#FF873C">
+                                        <Border Width="2" Height="10" Background="#242527"/>
+                                    </Border>
+                                </Grid>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Grid>
+            </Grid>
+        </ControlTemplate>
     </Grid.Resources>
     <Grid.RowDefinitions>
         <RowDefinition Height="52"/><RowDefinition/><RowDefinition Height="48"/>
@@ -51,7 +74,7 @@
                         <FontIcon Glyph="&#xE720;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"
                                   HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     </Grid>
-                    <Grid x:Name="MicMeter" Margin="14,6,14,0" ColumnSpacing="1" Background="Transparent"
+                    <Grid x:Name="MicMeter" Margin="4,6,4,0" ColumnSpacing="1" Background="Transparent"
                           AutomationProperties.Name="Input level in dBFS">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="16"/>
@@ -59,13 +82,8 @@
                             <RowDefinition Height="10"/>
                         </Grid.RowDefinitions>
                     </Grid>
-                    <Slider x:Name="MicGain" Margin="4,-4,4,0" IsDoubleTapEnabled="True" Minimum="-60" Maximum="18" Value="0" StepFrequency="0.5"
-                            SmallChange="0.5" LargeChange="3" IsThumbToolTipEnabled="False" AutomationProperties.Name="Input gain">
-                        <Slider.Resources>
-                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FF873C"/>
-                            <SolidColorBrush x:Key="SliderThumbBackground" Color="#FF873C"/>
-                        </Slider.Resources>
-                    </Slider>
+                    <Slider x:Name="MicGain" Margin="4,0,4,0" Template="{StaticResource GainFader}" IsDoubleTapEnabled="True" Minimum="-60" Maximum="18" Value="0" StepFrequency="0.5"
+                            SmallChange="0.5" LargeChange="3" IsThumbToolTipEnabled="False" AutomationProperties.Name="Input gain"/>
                     <Grid Margin="4,-5,4,0" IsHitTestVisible="False">
                         <TextBlock x:Name="MicGainText" FontFamily="Bahnschrift" FontSize="12" Width="62"
                                    TextAlignment="Center" HorizontalAlignment="Left" Foreground="#FFAC76"/>
@@ -88,7 +106,7 @@
                         <FontIcon Glyph="&#xE7F6;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"
                                   HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     </Grid>
-                    <Grid x:Name="CableMeter" Margin="14,6,14,0" ColumnSpacing="1" Background="Transparent"
+                    <Grid x:Name="CableMeter" Margin="4,6,4,0" ColumnSpacing="1" Background="Transparent"
                           AutomationProperties.Name="Output level in dBFS">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="16"/>
@@ -96,13 +114,8 @@
                             <RowDefinition Height="10"/>
                         </Grid.RowDefinitions>
                     </Grid>
-                    <Slider x:Name="CableGain" Margin="4,-4,4,0" IsDoubleTapEnabled="True" Minimum="-60" Maximum="18" Value="0" StepFrequency="0.5"
-                            SmallChange="0.5" LargeChange="3" IsThumbToolTipEnabled="False" AutomationProperties.Name="Output gain">
-                        <Slider.Resources>
-                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FF873C"/>
-                            <SolidColorBrush x:Key="SliderThumbBackground" Color="#FF873C"/>
-                        </Slider.Resources>
-                    </Slider>
+                    <Slider x:Name="CableGain" Margin="4,0,4,0" Template="{StaticResource GainFader}" IsDoubleTapEnabled="True" Minimum="-60" Maximum="18" Value="0" StepFrequency="0.5"
+                            SmallChange="0.5" LargeChange="3" IsThumbToolTipEnabled="False" AutomationProperties.Name="Output gain"/>
                     <Grid Margin="4,-5,4,0" IsHitTestVisible="False">
                         <TextBlock x:Name="CableGainText" FontFamily="Bahnschrift" FontSize="12" Width="62"
                                    TextAlignment="Center" HorizontalAlignment="Left" Foreground="#FFAC76"/>
