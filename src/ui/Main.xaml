@@ -18,6 +18,7 @@
                         <Thumb.Template>
                             <ControlTemplate TargetType="Thumb">
                                 <Grid Background="Transparent">
+                                    <Rectangle HorizontalAlignment="Left" Width="10" Height="4" Fill="#FF873C"/>
                                     <Border Width="12" Height="16" Background="#FF873C">
                                         <Border Width="2" Height="10" Background="#242527"/>
                                     </Border>
