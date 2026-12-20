@@ -27,30 +27,33 @@ struct StageMeter {
     void addScale() {
         Media::SolidColorBrush ink{winrt::Windows::UI::Color{255,176,180,185}};
         Media::FontFamily font(L"Bahnschrift");
+        auto anchor = [&](FrameworkElement const& element, int index, int row) {
+            Grid::SetRow(element, row);
+            Grid::SetColumn(element, std::min(index, count - 1));
+            element.HorizontalAlignment(index == count ? HorizontalAlignment::Right : HorizontalAlignment::Left);
+            element.Width(1);
+            track.Children().Append(element);
+        };
         for (int i = 0; i <= count; i += 3) {
             Border tick;
-            Grid::SetRow(tick, 1);
-            Grid::SetColumn(tick, i == count ? count - 1 : i);
-            tick.HorizontalAlignment(i == count ? HorizontalAlignment::Right : HorizontalAlignment::Left);
+            anchor(tick, i, 1);
             tick.VerticalAlignment(routing ? VerticalAlignment::Top : VerticalAlignment::Bottom);
-            tick.Width(1);
             tick.Height(i % 6 ? 2 : 4);
             tick.Background(ink);
-            track.Children().Append(tick);
         }
         for (int db : {-96, -66, -36, -30, -24, -18, -12, -6, 0}) {
             const int i = boundary(db);
+            Canvas origin;
+            anchor(origin, i, routing ? 0 : 2);
             TextBlock label;
-            Grid::SetRow(label, routing ? 0 : 2);
-            Grid::SetColumn(label, std::clamp(i - 3, 0, count - 6));
-            Grid::SetColumnSpan(label, 6);
-            label.HorizontalAlignment(i == 0 ? HorizontalAlignment::Left :
-                i == count ? HorizontalAlignment::Right : HorizontalAlignment::Center);
+            label.SizeChanged([](auto const& sender, SizeChangedEventArgs const& args) {
+                Canvas::SetLeft(sender.template as<TextBlock>(), (1.0 - args.NewSize().Width) / 2);
+            });
             label.FontFamily(font);
             label.FontSize(11);
             label.Foreground(ink);
             label.Text(std::to_wstring(db));
-            track.Children().Append(label);
+            origin.Children().Append(label);
             if (i % 12) {
                 track.SizeChanged([label](auto const&, SizeChangedEventArgs const& args) {
                     label.Visibility(args.NewSize().Width < 252 ? Visibility::Collapsed : Visibility::Visible);
