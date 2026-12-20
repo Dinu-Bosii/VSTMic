@@ -1,0 +1,21 @@
+name: Windows release checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset windows
+      - run: cmake --build --preset release --parallel 4
+      # WinUI activation requires an installed Windows App Runtime and interactive desktop.
+      - run: ctest --preset release --no-tests=error -E '^ui[.]settings$'
+      - run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VSTMic-windows-x64
+          path: build/VSTMic-windows-x64.zip
+          if-no-files-found: error
