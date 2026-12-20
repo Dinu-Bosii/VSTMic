@@ -31,6 +31,10 @@ These are design goals. See the [README](../README.md) for available features, t
 | Windows Explorer restarts | Restore the tray icon without interrupting processing. |
 | Quit and immediately relaunch | Open normally with the saved chain and no leftover process holding the device. |
 
+## Roadmap
+
+After latency and recovery validation, prioritize diagnostics and observability, everyday controls, development infrastructure, then visual identity and distribution. The selected icon concept B uses two horizontal interlocking orange links with three waveform bars in the center.
+
 ## Performance validation
 
 Measure latency, CPU, memory and dropouts with representative effects and endpoints, both visible and minimized. Test hot-plugging, sleep and resume on real devices. Use the [testing guide](testing.md) to distinguish synthetic checks from hardware results.

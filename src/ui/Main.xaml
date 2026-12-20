@@ -41,7 +41,7 @@
                             BorderBrush="#393A3D" BorderThickness="1">
                     <Grid Margin="0,0,0,12" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/><ColumnDefinition/>
                         </Grid.ColumnDefinitions>
                         <TextBlock FontFamily="Bahnschrift" Text="INPUT" FontSize="12" Foreground="#C3C4C9" VerticalAlignment="Center"/>
                         <Grid Grid.Column="1" ColumnSpacing="6" VerticalAlignment="Center">
@@ -54,8 +54,6 @@
                             <TextBlock x:Name="MicLevel" FontFamily="Bahnschrift" FontSize="11" Foreground="#B6B8BC"
                                        Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                         </Grid>
-                        <TextBlock Grid.Column="2" FontFamily="Bahnschrift" x:Name="MicGainText" HorizontalAlignment="Right"
-                                   FontWeight="SemiBold" Foreground="#FF9148" MinWidth="60" TextAlignment="Right"/>
                     </Grid>
                     <Grid>
                         <ComboBox FontFamily="Bahnschrift" x:Name="MicDevice" PlaceholderText="Select input" AutomationProperties.Name="Input device"
@@ -72,6 +70,7 @@
                         </Slider.Resources>
                     </Slider>
                     <Grid Margin="4,-4,4,0" IsHitTestVisible="False">
+                        <TextBlock x:Name="MicGainText" FontFamily="Bahnschrift" FontSize="12" Foreground="#E2E3E6" HorizontalAlignment="Center"/>
                         <TextBlock FontFamily="Bahnschrift" FontSize="11" Foreground="#ACAFB4" Text="−60 dB"/>
                         <Grid Margin="10,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="60*"/><ColumnDefinition Width="18*"/></Grid.ColumnDefinitions>
@@ -87,7 +86,7 @@
                             BorderBrush="#393A3D" BorderThickness="1">
                     <Grid Margin="0,0,0,12" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/><ColumnDefinition/>
                         </Grid.ColumnDefinitions>
                         <TextBlock FontFamily="Bahnschrift" Text="OUTPUT" FontSize="12" Foreground="#C3C4C9" VerticalAlignment="Center"/>
                         <Grid Grid.Column="1" ColumnSpacing="6" VerticalAlignment="Center">
@@ -100,8 +99,6 @@
                             <TextBlock x:Name="CableLevel" FontFamily="Bahnschrift" FontSize="11" Foreground="#B6B8BC"
                                        Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                         </Grid>
-                        <TextBlock Grid.Column="2" FontFamily="Bahnschrift" x:Name="CableGainText" HorizontalAlignment="Right"
-                                   FontWeight="SemiBold" Foreground="#FF9148" MinWidth="60" TextAlignment="Right"/>
                     </Grid>
                     <Grid>
                         <ComboBox FontFamily="Bahnschrift" x:Name="CableDevice" PlaceholderText="Select output" AutomationProperties.Name="Output device"
@@ -118,6 +115,7 @@
                         </Slider.Resources>
                     </Slider>
                     <Grid Margin="4,-4,4,0" IsHitTestVisible="False">
+                        <TextBlock x:Name="CableGainText" FontFamily="Bahnschrift" FontSize="12" Foreground="#E2E3E6" HorizontalAlignment="Center"/>
                         <TextBlock FontFamily="Bahnschrift" FontSize="11" Foreground="#ACAFB4" Text="−60 dB"/>
                         <Grid Margin="10,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="60*"/><ColumnDefinition Width="18*"/></Grid.ColumnDefinitions>
