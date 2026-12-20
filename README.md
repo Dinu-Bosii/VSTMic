@@ -2,6 +2,8 @@
 
 VSTMic is a Windows 11 x64 tray app that processes microphone audio in real time. Start with the built-in high-pass filter, high shelf and compressor, or add your own VST3 effects.
 
+VSTMic offers a native Windows alternative to JUCE-based hosts for everyday microphone use. Tray controls, per-effect meters and automatic plugin recovery help keep calls and recordings running without a full audio workstation.
+
 ## Choose where to send the audio
 
 VSTMic sends processed audio to a Windows playback device. It doesn't install a virtual microphone.
@@ -9,13 +11,13 @@ VSTMic sends processed audio to a Windows playback device. It doesn't install a 
 - **For calls, streaming or recording**, use a virtual audio cable or an audio interface with loopback. Select its playback device as VSTMic's **Output**, then select the corresponding recording device as the microphone in the receiving app.
 - **For listening to your processed mic**, select headphones as VSTMic's **Output**. Start at a low volume and avoid speakers near the microphone to prevent feedback.
 
-For example, if you use VB-Audio Virtual Cable, choose **CABLE Input** in VSTMic and **CABLE Output** in the receiving app. Other drivers use different names.
+A virtual cable may label its playback side **Input** and its recording side **Output**. Check the names in Windows sound settings.
 
 ## Start the tray app
 
 If you're starting from source, [build VSTMic](#build-and-test) first. The settings window requires the x64 Windows App Runtime 1.7. Keep the four VSTMic executables, `VSTMic.json` and `Microsoft.WindowsAppRuntime.Bootstrap.dll` together.
 
-1. Launch `VSTMic.exe`. From the repository root, run `.\build\windows\bin\Release\VSTMic.exe` in PowerShell. Processing starts automatically if both saved devices are available.
+1. Launch `VSTMic.exe`. From the repository root, run `.\build\windows\bin\Release\VSTMic.exe` in PowerShell. On first launch, audio waits for you to select both devices. Later launches start processing when both saved devices are available.
 2. Under **Audio routing**, select your microphone as **Input** and choose the **Output** for your setup. If either shows **Unavailable**, choose a connected device or use **Refresh devices** after connecting it.
 3. Select **Save changes** if you changed the routing. Speak into the microphone and check the input and output meters.
 4. If you're sending audio to another app, check its microphone meter too. If you hear duplicate audio, check whether another app is sending the same mic to that destination.
@@ -45,7 +47,7 @@ Use **+ Add effect** to search built-in effects and installed VST3 modules, or b
 
 ## Configuration
 
-The first save migrates legacy settings into **VSTMic.json** next to the executable. It stores input and output endpoint IDs and an ordered chain array. Each entry has a type (highpass, shelf, compressor or vst3), an enabled flag, and either the module path or individual built-in parameters. The following ranges apply to each matching built-in stage.
+If an older configuration lacks a signal chain, VSTMic imports its built-in effect values and asks you to choose both devices. Saving writes the new configuration to **VSTMic.json** next to the executable. It stores input and output endpoint IDs and an ordered chain array. Each entry has a type (highpass, shelf, compressor or vst3), an enabled flag, and either the module path or individual built-in parameters. The following ranges apply to each matching built-in stage.
 
 | Key | Starting value | Accepted values |
 | --- | ---: | --- |
@@ -73,6 +75,10 @@ The first configure downloads pinned Windows App SDK and WebView2 metadata packa
 CTest runs buffer, pipeline, DSP, settings and worker recovery checks without microphone access or installed plugins.
 
 See [testing](docs/testing.md) for the suite structure and opt-in hardware checks.
+
+## License
+
+VSTMic is available under the [MIT License](LICENSE). Third-party dependencies and plugins retain their own licenses.
 
 ## Current limits
 

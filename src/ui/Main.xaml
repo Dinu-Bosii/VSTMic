@@ -58,7 +58,7 @@
                                    FontWeight="SemiBold" Foreground="#FF9148" MinWidth="60" TextAlignment="Right"/>
                     </Grid>
                     <Grid>
-                        <ComboBox FontFamily="Bahnschrift" x:Name="MicDevice" AutomationProperties.Name="Input device"
+                        <ComboBox FontFamily="Bahnschrift" x:Name="MicDevice" PlaceholderText="Select input" AutomationProperties.Name="Input device"
                                   HorizontalAlignment="Stretch" Height="42" Padding="30,0,32,0" VerticalContentAlignment="Center"
                                   Background="#303133" BorderThickness="0" CornerRadius="6"/>
                         <FontIcon Glyph="&#xE720;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"
@@ -104,7 +104,7 @@
                                    FontWeight="SemiBold" Foreground="#FF9148" MinWidth="60" TextAlignment="Right"/>
                     </Grid>
                     <Grid>
-                        <ComboBox FontFamily="Bahnschrift" x:Name="CableDevice" AutomationProperties.Name="Output device"
+                        <ComboBox FontFamily="Bahnschrift" x:Name="CableDevice" PlaceholderText="Select output" AutomationProperties.Name="Output device"
                                   HorizontalAlignment="Stretch" Height="42" Padding="30,0,32,0" VerticalContentAlignment="Center"
                                   Background="#303133" BorderThickness="0" CornerRadius="6"/>
                         <FontIcon Glyph="&#xE7F6;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"

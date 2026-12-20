@@ -8,11 +8,11 @@ Start with [README](README.md) and [architecture](docs/architecture.md). Consult
 
 ## Product decisions
 
-- Keep one persistent configuration. Preserve device selections, stage order, disabled stages, stable plugin instance IDs and per-instance snapshots across edits and recovery.
-- Let users select both endpoints. A USB microphone USB microphone feeding VB-Audio CABLE Input is one setup. Never silently substitute another microphone or enable self-monitoring by default.
-- Start new chains with built-in high-pass, high shelf and compressor effects only. Effect A and Effect B are examples of user-selected VST3s. Keep third-party plugins optional, removable and reorderable.
+- Keep device names, plugin choices and personal identifiers out of tracked defaults and examples. Keep one persistent configuration. Preserve device selections, stage order, disabled stages, stable plugin instance IDs and per-instance snapshots across edits and recovery.
+- Let users select both endpoints. Never silently substitute another microphone or enable self-monitoring by default.
+- Start new chains with built-in high-pass, high shelf and compressor effects only. Keep third-party plugins optional, removable and reorderable.
 - Keep audio running while hidden. Only an explicit click on the caption minimize button sends the window to the tray. Preserve normal taskbar behaviour. Closing the main window quits the app. Relaunching should restore access to the controls.
-- Preserve the native WinUI 3 design, seamless title bar, charcoal and orange palette, aligned square segmented dBFS meters, drag handles and per-effect menus. Show one actionable status with a colour indicator. Highlight Save changes only for pending edits or recovery. The logo choice is pending user approval.
+- Preserve the native WinUI 3 design, seamless title bar, charcoal and orange palette, aligned square segmented dBFS meters, drag handles and per-effect menus. Show one actionable status with a colour indicator. Highlight Save changes only for pending edits or recovery.
 
 ## Architecture and reliability
 

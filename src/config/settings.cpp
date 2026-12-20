@@ -36,8 +36,6 @@ Session parseSettings(std::string_view text) {
             // Import the original fixed setup once. New sessions use endpoint IDs and module paths.
             Settings legacy;
             readParams(obj, legacy);
-            s.input = L"Example microphone";
-            s.output = L"CABLE Input (VB-Audio Virtual Cable)";
             s.stages = {
                 {L"highpass", {}, true, legacy},
                 {L"shelf", {}, true, legacy}, {L"compressor", {}, true, legacy}

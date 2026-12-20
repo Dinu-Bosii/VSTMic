@@ -3,6 +3,19 @@
 namespace {
 void verifySettings(SettingsView& view) {
     using Primitives::ToggleButton;
+    view.routingView.refresh();
+    if (view.routingView.selected() || view.get<Button>(L"Apply").IsEnabled())
+        throw hresult_error(E_FAIL, L"First launch requires explicit routing");
+    auto& routing = view.routingView;
+    routing.inputs = {{L"Test microphone", L"capture", {}}};
+    routing.outputs = {{L"Test output", L"render", {}}};
+    routing.populate(view.get<ComboBox>(L"MicDevice"), routing.inputs, L"capture");
+    view.updateSave();
+    if (view.get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Missing output");
+    routing.populate(view.get<ComboBox>(L"CableDevice"), routing.outputs, L"render");
+    view.updateSave();
+    if (!view.get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Route selection");
+    view.savedText = view.serialize();
     if (!view.recovering && !view.rack.rows.empty()) {
         auto toggle = view.rack.rows[0].FindName(L"Power").as<ToggleButton>();
         bool originalPower = toggle.IsChecked().Value();

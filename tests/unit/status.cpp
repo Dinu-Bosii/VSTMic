@@ -83,6 +83,7 @@ int wmain(int argc, wchar_t** argv) {
         if (monitor.sample(state) != Phase::captureStalled) return 16;
     }
     if (monitor.silentTicks != 3) return 17;
+    if (!matches(Phase::setup, L"Select input and output devices", blue)) return 25;
     if (!matches(Phase::starting, L"Checking audio devices", blue)) return 1;
     if (!matches(Phase::streaming, L"Starting audio", blue)) return 2;
     state.active = 1;

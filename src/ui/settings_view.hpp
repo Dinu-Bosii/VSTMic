@@ -30,6 +30,7 @@ struct SettingsView : View {
         if (!needsCheck) return;
         needsCheck = false;
         auto button = get<Button>(L"Apply");
+        if (!routingView.selected()) { button.IsEnabled(false); return; }
         try { button.IsEnabled(recovering || serialize() != savedText); }
         catch (...) { button.IsEnabled(true); }
     }
@@ -79,18 +80,18 @@ struct SettingsView : View {
         routingView.devices(s.input, s.output);
         rack.discover();
         rack.rebuild();
-        routing = routingKey();
-        auto baseline = draft();
-        baseline.inputGain = s.inputGain;
-        baseline.outputGain = s.outputGain;
-        savedText = vstmic::serializeSettings(baseline);
+        if (routingView.selected()) {
+            routing = routingKey();
+            auto baseline = draft();
+            baseline.inputGain = s.inputGain;
+            baseline.outputGain = s.outputGain;
+            savedText = vstmic::serializeSettings(baseline);
+        }
         for (auto key : {L"MicDevice", L"CableDevice"})
             get<ComboBox>(key).SelectionChanged([this](auto&&, auto&&){ needsCheck = true; });
         get<Button>(L"Refresh").Click([this](auto&&, auto&&) {
             try {
-                auto source = routingView.inputs.at(get<ComboBox>(L"MicDevice").SelectedIndex()).id;
-                auto dest = routingView.outputs.at(get<ComboBox>(L"CableDevice").SelectedIndex()).id;
-                routingView.devices(source, dest);
+                routingView.refresh();
             } catch (...) { notifyError(L"Could not refresh devices."); }
         });
         get<Button>(L"Add").Click([this](auto&&, auto&&) { rack.showPicker(); });

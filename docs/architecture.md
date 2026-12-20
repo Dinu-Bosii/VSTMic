@@ -17,6 +17,7 @@ VSTMic.exe
 - **src/engine** owns the audio loop and plugin supervision. A missing or unresponsive effect is bypassed, so some audio may be less processed. A late reply is discarded. Workers start in the background. Startup failure, worker exit or a persistent stall triggers independent retries with increasing delays capped at five minutes. Workers share a 10 ms wait budget per DSP packet. VSTMic estimates plugin delay in memory to align bypass and recovery. Compensation supports up to 250 ms per plugin and 500 ms across the chain. Estimates can be unreliable for effects that substantially change the signal.
 - **src/plugin** hosts one stereo VST3 effect per worker. The host uses the first audio effect in each module with its most recent saved state when available. Modules must support 64-bit Windows, stereo float processing and 48 kHz. Unsupported modules are bypassed.
 - **tests** contains synthetic tests and the opt-in cable check.
+
 ## Source boundaries
 
 [CMake targets](../src/CMakeLists.txt) export module-specific include directories. For example, include `dsp/dsp.hpp` through `vstmic_dsp`. Avoid global source include paths. The Steinberg loader uses C++17 for compatibility. Application code uses C++20.

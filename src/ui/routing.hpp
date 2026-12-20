@@ -10,7 +10,7 @@ struct Routing {
         box.Items().Clear();
         int selected = -1;
         for (auto& e : devices) {
-            if (e.id == chosen || e.name == chosen) selected = int(box.Items().Size());
+            if (!chosen.empty() && (e.id == chosen || e.name == chosen)) selected = int(box.Items().Size());
             box.Items().Append(box_value(hstring(e.name)));
         }
         if (selected < 0 && !chosen.empty()) {
@@ -32,7 +32,19 @@ struct Routing {
         populate(view.get<ComboBox>(L"CableDevice"), outputs, destination);
     }
 
+    bool selected() {
+        return view.get<ComboBox>(L"MicDevice").SelectedIndex() >= 0 &&
+               view.get<ComboBox>(L"CableDevice").SelectedIndex() >= 0;
+    }
+
+    void refresh() {
+        auto mic = view.get<ComboBox>(L"MicDevice").SelectedIndex();
+        auto out = view.get<ComboBox>(L"CableDevice").SelectedIndex();
+        devices(mic < 0 ? L"" : inputs.at(mic).id, out < 0 ? L"" : outputs.at(out).id);
+    }
+
     void read(vstmic::Session& s) {
+        if (!selected()) throw hresult_invalid_argument();
         auto& in = inputs.at(view.get<ComboBox>(L"MicDevice").SelectedIndex());
         auto& out = outputs.at(view.get<ComboBox>(L"CableDevice").SelectedIndex());
         if (feedback(in.name, out.name)) throw hresult_invalid_argument();

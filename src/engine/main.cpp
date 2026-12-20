@@ -20,7 +20,7 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     AudioPriority priority;
 
     HANDLE events[]{stopEvent, input.ready.handle, output.ready.handle};
-    std::wcout << (probe ? L"Testing locally with silent cable output.\n" :
+    std::wcout << (probe ? L"Testing locally with silent output.\n" :
                            L"Routing to selected output. Ctrl+C stops.\n");
 
     unsigned blocks = 0;
@@ -106,6 +106,10 @@ int run(int argc, wchar_t** argv) {
     try { session = loadSettings(); }
     catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
+        return 4;
+    }
+    if (session.output.empty() || (managed && session.input.empty())) {
+        std::wcerr << L"Select input and output devices in VSTMic and save changes first.\n";
         return 4;
     }
     local.inputGain = LONG(std::lround(session.inputGain * 10));

@@ -55,16 +55,16 @@ Treat a nonzero exit as a failed check. A packet over 10 ms alone does not fail 
 
 ## Test hardware separately
 
-Quit the tray app first. Run these commands in PowerShell.
+Select and save both devices in VSTMic, then quit the tray app. In PowerShell, list the devices and enter the exact microphone name shown after `Capture:`.
 
     $bin = ".\build\windows\bin\Release"
-    $mic = "Example microphone"
     & "$bin\VSTMic.Engine.exe" --list
+    $mic = Read-Host "Capture device name"
     & "$bin\VSTMic.Engine.exe" --probe $mic
 
-The probe runs the chain for five seconds and sends silence to the cable. Speak while testing. Check for input and output peaks above zero and no dropped frames, bypasses or underruns. No audio is saved. Use --stress for 30 seconds. A muted mic or quiet room can fail the signal check. Use VSTMic.exe --test for an automatic tray and child-process smoke test with silent output.
+The probe runs the chain for five seconds and sends silence to the saved output. Speak while testing. Check for input and output peaks above zero and no dropped frames, bypasses or underruns. No audio is saved. Use --stress for 30 seconds. A muted mic or quiet room can fail the signal check. Use VSTMic.exe --test for an automatic tray and child-process smoke test with silent output.
 
-For a separate cable check, close calls using CABLE Output first. The following test sends a quiet one-second 997 Hz tone to CABLE Input and measures it on CABLE Output.
+The optional cable check specifically requires VB-Audio Virtual Cable with its standard device names. Skip it for other setups. Close calls using CABLE Output first. The following test sends a quiet one-second 997 Hz tone to CABLE Input and measures it on CABLE Output.
 
     & "$bin\cable_test.exe"
 

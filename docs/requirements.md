@@ -1,54 +1,23 @@
-# VSTMic project brief
+# VSTMic product requirements
 
-VSTMic is a lightweight VST host for Windows 11. Its main job is to keep a microphone sounding the way the user configured it, even when the window is minimised or a plugin fails.
+VSTMic is a lightweight microphone processor for Windows 11. It offers an alternative to JUCE-based VST hosts for people who want a native interface, quick tray controls and a microphone that keeps working when a plugin fails.
 
-## Why build it
+These are design goals. See the [README](../README.md) for available features, the [architecture](architecture.md) for implementation details and the [audit](reliability.md) for verification results.
 
-VSTMic offers a native Windows alternative to JUCE-based hosts with tray controls and automatic recovery.
+## Routing and effects
 
-## Current microphone setup
+- Let people choose a capture device and a playback destination. Require an explicit selection on first use. Never switch to a different microphone automatically.
+- Support headphones, virtual audio cables and interfaces with loopback through Windows audio endpoints. Keep self-monitoring opt-in.
+- Start with a high-pass filter, high shelf and compressor. Allow any stage to be added, moved, disabled or removed. Load third-party VST3 effects only when selected.
+- Save one configuration with the device IDs, ordered chain and bypass settings. Keep separate plugin snapshots for each instance. Offer recovery from a valid backup.
+- Show levels and clipping at the input, output and each effect. Identify unavailable devices and failed plugins.
 
-The USB microphone USB condenser mic feeds VSTMic. Send processed audio to VB-Audio Virtual Cable's CABLE Input. Receiving apps select CABLE Output as their microphone.
+## Window and lifecycle
 
-Start with built-in high-pass, high shelf and compressor stages. Only add VST3 modules selected by the user.
-
-## Activation and tray behavior
-
-The priority is automatic processing when the USB microphone is plugged in. Starting at Windows sign-in is also acceptable.
-
-Proposed approach after initial setup with sign-in launch enabled
-
-- Start hidden in the tray. If the selected mic is already connected and VB-Cable is ready, load the saved chain and begin processing.
-- Otherwise, show which device is missing and wait for device notifications without running the audio stream.
-- On unplug, stop streaming. On reconnect, resume automatically with the saved chain and previous mute state. Never substitute a different mic.
-- Explicit Quit ends device monitoring until the next launch or sign-in.
-
-## Core requirements
-
-- Keep microphone processing responsive with low latency and modest CPU and memory use. Processing must continue when the interface is hidden.
-- Use a native Windows 11 design with a seamless title bar integrated into the app header, similar to VS Code. Preserve standard window buttons, dragging, double-click to maximize, and Snap Layouts. Avoid the default JUCE look.
-- Minimize to the system tray. Make it clear whether processing is active, stopped, or experiencing a problem.
-- Make launching the app a reliable way to reach its controls, including when a copy is already running.
-- Recover from failures without losing the user's working microphone setup or requiring Task Manager.
-
-## Accepted architecture
-
-- Target Windows 11 x64 with C++20 and MSVC. Use CMake for the native engine, MSBuild for WinUI 3 and Catch2 for the planned test suite.
-- A lightweight Win32 tray supervisor owns single-instance activation, endpoint notifications, worker lifetime and restart policy. Use a Windows Job Object to clean up children on exit.
-- A separate WinUI 3 and XAML process using the Windows App SDK can exit while hidden. Reopening the window must not interrupt audio.
-- The engine owns event-driven shared-mode WASAPI capture and playback, clock drift compensation, built-in C++ DSP and bypass paths.
-- Use the Steinberg VST3 SDK in isolated plugin workers. Exchange audio through shared memory with Windows events and bounded waits. Benchmark this before committing to latency targets.
-- Persist one JSON configuration and binary plugin state separately.
-
-Build in stages, beginning with passthrough, then VST3 loading, crash recovery, built-in DSP, the interface, Windows integration and performance testing.
-
-## Proposed first version
-
-1. Select the microphone and the destination for processed audio. Show input and output levels, clipping, and device status. Keep monitoring off by default. Allow temporary headphone monitoring during testing and turn it off when testing ends.
-2. Build one ordered chain of effects. Add, reorder, bypass, remove, and open each plugin's editor. Support user-selected VST3 modules.
-3. Keep one persistent configuration without a preset manager. Save device choices, effect order, bypass settings, and plugin state. Restore the last working setup on launch.
-4. Minimize to the tray. Close quits. A tray click restores the window. Offer Open, Mute, Bypass effects, and Quit. Keep mute independent so bypass never unmutes the mic.
-5. On Quit, release audio devices, stop helper processes, remove the tray icon, and exit fully.
+- Preserve native title-bar controls, window dragging, maximize and Snap Layouts. Send the window to the tray only when the caption minimize button is clicked.
+- Continue processing while hidden. Restore the existing window on relaunch. Closing the window or choosing Quit ends processing and releases the devices and workers.
+- Keep mute independent of bypass and preserve both during reconnection. Avoid changing Windows audio defaults.
+- Support an optional future sign-in launch that starts hidden and waits for the selected devices.
 
 ## Reliability checks
 
@@ -62,13 +31,6 @@ Build in stages, beginning with passthrough, then VST3 loading, crash recovery, 
 | Windows Explorer restarts | Restore the tray icon without interrupting processing. |
 | Quit and immediately relaunch | Open normally with the saved chain and no leftover process holding the device. |
 
-## Engineering questions to test early
+## Performance validation
 
-- Test the full USB microphone to VB-Cable route in a receiving app, including hot-plugging before and after sign-in.
-- Evaluate isolated plugin scanning and per-plugin isolation with a timeout and bypass path so a plugin failure can leave recovery controls available. Measure the latency and resource cost.
-- Measure end-to-end latency, CPU, memory, and dropouts with the actual chain, both visible and minimized. Set targets after establishing a baseline on the user's hardware.
-
-## Questions for the user
-
-- Which apps receive the processed mic?
-
+Measure latency, CPU, memory and dropouts with representative effects and endpoints, both visible and minimized. Test hot-plugging, sleep and resume on real devices. Use the [testing guide](testing.md) to distinguish synthetic checks from hardware results.

@@ -7,6 +7,7 @@ using namespace vstmic;
 int main() {
     winrt::init_apartment();
     auto settings = parseSettings(R"({"thresholdDb":-20,"ratio":2})");
+    if (!settings.input.empty() || !settings.output.empty()) return 17;
     if (settings.stages.size() != 3 || settings.stages[0].kind != L"highpass" ||
         settings.stages[1].kind != L"shelf" || settings.stages[2].kind != L"compressor") return 5;
     for (auto bad : {"{", R"({"ratio":0})", R"({"ratio":"invalid"})", R"({"attackMs":-5})"}) {

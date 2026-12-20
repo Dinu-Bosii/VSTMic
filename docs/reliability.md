@@ -1,6 +1,6 @@
 # Reliability audit · 16 December 2026
 
-Baseline **initial audit**. Keep the mic working when effects fail. Minimise should preserve audio. Closing the main window intentionally quits. Third-party plugins are opt-in.
+The findings below describe the initial audit. Later sections record fixes and remaining gaps. Plugin A and plugin B refer to two optional test effects. Keep the mic working when effects fail. Minimise should preserve audio. Closing the main window intentionally quits. Third-party plugins are opt-in.
 
 | Priority | Baseline finding | Evidence | Acceptance check |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ Six offline checks passed. The mock worker recovery test passed 20 further runs.
 
 New snapshots include an integrity checksum. Legacy snapshots remain readable. A successful replacement retains one previous revision. A damaged primary can fall back to that revision without overwriting it on the next save. A failed restore disables writes for that instance. Losing a previously saved processor or controller stream rejects the new save. The tray and status bar surface backup use and persistence errors.
 
-Plugin snapshot tests used disposable Effect A and Effect B instances. Both restored an edited controller parameter after checksum corruption of the primary file. Both rejected restoration and further writes after the backup was also corrupted. This did not test a power interruption or every plugin parameter.
+Plugin snapshot tests used two disposable plugin instances. Both restored an edited controller parameter after checksum corruption of the primary file. Both rejected restoration and further writes after the backup was also corrupted. This did not test a power interruption or every plugin parameter.
 
 ## Host configuration recovery
 
@@ -46,7 +46,7 @@ Fixed an unreachable interval reset after latency reporting. The DSP regression 
 
 The opt-in DSP test generates 480-frame packets at 10 ms intervals, using fresh plugin instances without loading user snapshots. Both initial one-minute runs completed 6,000 packets without queue loss, underruns, ring overflow or nonfinite samples. Both failed the stricter zero-fallback check.
 
-| Run | Peak DSP time | Effect A / Effect B bypasses | Dry fallback | Expired frames |
+| Run | Peak DSP time | Plugin A / Plugin B bypasses | Dry fallback | Expired frames |
 | --- | ---: | ---: | ---: | ---: |
 | 1 | 22.79 ms | 0 / 3 | 480 frames | 480 |
 | 2 | 7.30 ms | 0 / 0 | 1,440 frames | 1,440 |
@@ -66,27 +66,27 @@ Transient engine exits, startup failures and stalled streams retry indefinitely.
 
 Each VST3 retains up to 250 ms of stereo input for local failure bypass. The worker manager compares two adjacent 2,048-frame windows against the input history. A match needs correlation of at least 0.40 in both windows, agreement within four frames and a 0.03 margin over peaks more than eight frames away. Inconclusive observations retry after five seconds of processing. Data stays in memory. Until a match, the reported delay is used within that limit. Longer delays default to zero. A replacement must refill its delay before a 5 ms fade into processed audio. A failed stage decays its last boundary offset over the same interval.
 
-The render ring tracks aggregate latency per completed packet. Missing packets use the last valid delay. Global bypass and return to processed audio fade over 5 ms while both signals exist. Emergency fallback selects dry immediately. The cumulative limit is 500 ms. Synthetic checks cover delay detection, silent input, re-entry and missing results. Delay estimates can be ambiguous for periodic or heavily transformed input. A VST3 latency-change request pauses that worker at a block boundary. Its controller thread reactivates the component and queries latency. New worker generations and changed latency revisions restart calibration and discard obsolete measurements. The engine retains the existing fallback while the worker is busy. The mock worker changed delay by 120 frames and the test checked the transition at the boundary, during refill and after the fade. A separate disposable test invoked the callback and successfully reactivated Effect A and Effect B. Neither plugin was observed initiating a live latency change.
+The render ring tracks aggregate latency per completed packet. Missing packets use the last valid delay. Global bypass and return to processed audio fade over 5 ms while both signals exist. Emergency fallback selects dry immediately. The cumulative limit is 500 ms. Synthetic checks cover delay detection, silent input, re-entry and missing results. Delay estimates can be ambiguous for periodic or heavily transformed input. A VST3 latency-change request pauses that worker at a block boundary. Its controller thread reactivates the component and queries latency. New worker generations and changed latency revisions restart calibration and discard obsolete measurements. The engine retains the existing fallback while the worker is busy. The mock worker changed delay by 120 frames and the test checked the transition at the boundary, during refill and after the fade. A separate disposable test invoked the callback and successfully reactivated Plugin A and Plugin B. Neither plugin was observed initiating a live latency change.
 
-Run `recovery_test.exe --measure "<absolute module path>"` in the Release folder for three synthetic observations in a fresh worker. Effect A measured 1,694 frames on all three despite reporting 3,262. Effect B reported zero and all three observations were inconclusive. The engine retains the reported value until a confident match. Neither result verifies audible recovery on live speech.
+Run `recovery_test.exe --measure "<absolute module path>"` in the Release folder for three synthetic observations in a fresh worker. Plugin A measured 1,694 frames on all three despite reporting 3,262. Plugin B reported zero and all three observations were inconclusive. The engine retains the reported value until a confident match. Neither result verifies audible recovery on live speech.
 
 ## Architecture refactor · 19 December 2026
 
 All seven baseline tests passed before the refactor. The reorganized Release suite passed all ten checks, including independent configuration, UI and IPC tests. See [architecture](architecture.md) and [testing](testing.md).
 
-A 60-second synthetic run through the saved chain processed 6,000 packets per plugin with Effect A and Effect B. No plugin bypasses, fallback frames, expired results, queue losses, underruns, drops or nonfinite samples occurred. One DSP packet exceeded 10 ms, peaking at 19.06 ms. The longest interval from submission to completion was 19.15 ms. The run did not measure physical device latency, sleep recovery or long-term stability.
+A 60-second synthetic run through the saved chain processed 6,000 packets per plugin with Plugin A and Plugin B. No plugin bypasses, fallback frames, expired results, queue losses, underruns, drops or nonfinite samples occurred. One DSP packet exceeded 10 ms, peaking at 19.06 ms. The longest interval from submission to completion was 19.15 ms. The run did not measure physical device latency, sleep recovery or long-term stability.
 
 ## Phase 1 reliability and performance · 19 December 2026
 
-The release harness exercised the saved chain using 480-frame packets, fresh Effect A and Effect B workers and synthetic input. Each run submitted 6,000 packets over 60 seconds. The [testing guide](testing.md) defines the counters and measurement boundaries.
+The release harness exercised the saved chain using 480-frame packets, fresh workers for plugins A and B and synthetic input. Each run submitted 6,000 packets over 60 seconds. The [testing guide](testing.md) defines the counters and measurement boundaries.
 
-| Run | DSP p50 / p95 / p99 / p99.9 (ms) | DSP peak (ms) | Packets over 10 ms | Effect A / Effect B bypasses | Result |
+| Run | DSP p50 / p95 / p99 / p99.9 (ms) | DSP peak (ms) | Packets over 10 ms | Plugin A / Plugin B bypasses | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | Baseline with external process sampling | unavailable | 10.73 | 2 | 0 / 3 | Failed |
 | Percentile measurements | 2.9 / 4.5 / 4.9 / 5.3 | 8.12 | 0 | 0 / 0 | Passed |
 | Final with bypass reasons | 2.8 / 4.3 / 4.7 / 5.2 | 8.31 | 0 | 0 / 0 | Passed |
 
-The baseline processed every packet without dry fallback, queue loss, expired results, underruns, drops or nonfinite output. Three Effect B bypasses still failed the run. The old counters cannot attribute those to the worker or the shared deadline. No scheduling or buffer changes were made.
+The baseline processed every packet without dry fallback, queue loss, expired results, underruns, drops or nonfinite output. Three Plugin B bypasses still failed the run. The old counters cannot attribute those to the worker or the shared deadline. No scheduling or buffer changes were made.
 
 ### Resource sample
 
@@ -100,4 +100,8 @@ Both instrumented runs had zero playback losses, fallback frames and nonfinite s
 
 ## Overnight launcher trial · 19 December 2026
 
-Independent review verified the [detached launcher](testing.md#overnight-run) with 15 seconds of synthetic processing and three-second resource sampling. The CSV captured the host and both workers. Effect A and Effect B each processed 1,500 packets without bypasses. One DSP packet exceeded 10 ms (16.27 ms peak). Playback had no fallback, expiration, loss, underruns, drops or invalid samples. A separate STOP trial cancelled the run and released the test and worker processes. The Windows wake request succeeded. Actual overnight wakefulness and long-term stability remain unverified.
+Independent review verified the [detached launcher](testing.md#overnight-run) with 15 seconds of synthetic processing and three-second resource sampling. The CSV captured the host and both workers. Plugin A and Plugin B each processed 1,500 packets without bypasses. One DSP packet exceeded 10 ms (16.27 ms peak). Playback had no fallback, expiration, loss, underruns, drops or invalid samples. A separate STOP trial cancelled the run and released the test and worker processes. The Windows wake request succeeded. Actual overnight wakefulness and long-term stability remain unverified.
+
+## First-run device selection
+
+New and legacy configurations without a saved route require explicit input and output selection. All ten automated tests passed. Isolated checks verified that the engine reports missing setup and that the tray smoke test exits promptly. These checks did not open an audio stream.

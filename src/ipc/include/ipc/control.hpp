@@ -5,7 +5,7 @@
 namespace vstmic {
 enum class Phase : LONG {
     starting, loading, restarting, streaming, disconnectedInput, disconnectedOutput,
-    disconnectedBoth, invalidSettings, duplicate, stopped, stalled, preview, test, captureStalled, dryFallback, deviceError
+    disconnectedBoth, invalidSettings, duplicate, stopped, stalled, preview, test, captureStalled, dryFallback, deviceError, setup
 };
 
 // Fixed-width words in the Windows shared mapping. Atomicity is per word.
@@ -65,6 +65,7 @@ struct Status {
 inline Status audioStatus(const State& state) {
     constexpr DWORD error = 0xf57373, pending = 0xf6b15c, info = 0x8dbbf7;
     switch (state.phase) {
+    case Phase::setup: return {L"Select input and output devices", info};
     case Phase::starting: return {L"Checking audio devices", info};
     case Phase::loading: return {L"Loading audio effects", info};
     case Phase::restarting: return {L"Restarting audio", pending};

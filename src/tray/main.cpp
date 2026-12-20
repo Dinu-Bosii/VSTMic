@@ -218,6 +218,14 @@ class Tray {
         Session selected;
         try { selected = loadSettings(); }
         catch (...) { stop(); recovery.reset(); paused = true; phase(Phase::invalidSettings); return; }
+        if (selected.input.empty() || selected.output.empty()) {
+            stop();
+            recovery.reset();
+            connected = false;
+            phase(Phase::setup);
+            if (testing) PostQuitMessage(2);
+            return;
+        }
         auto available = [&](EDataFlow flow, const std::wstring& expected) {
             auto list = endpoints(devices.Get(), flow);
             return std::count_if(list.begin(), list.end(), [&](auto& e) { return e.id == expected || e.name == expected; }) == 1;
