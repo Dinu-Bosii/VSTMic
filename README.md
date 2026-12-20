@@ -86,6 +86,10 @@ After a Release build with the default SDK checkout, run `./scripts/package.ps1`
 
 The Windows workflow builds and packages the same files on pushes and pull requests. Run the full suite locally for the WinUI check, which the hosted job excludes.
 
+## Acknowledgements
+
+VSTMic was developed with OpenAI Codex for implementation and Google Antigravity for independent code review.
+
 ## License
 
 VSTMic is available under the [MIT License](LICENSE). Third-party dependencies and plugins retain their own licenses.
