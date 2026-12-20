@@ -18,7 +18,7 @@ if (!$RunId) {
     $dir = Join-Path $root "build/soaks/$RunId"
     New-Item -ItemType Directory -Path $dir | Out-Null
     $argsList = "-NoProfile -File ""$PSCommandPath"" -RunId $RunId -Seconds $Seconds -Interval $Interval"
-    $monitor = Start-Process -FilePath "$PSHOME/pwsh.exe" -ArgumentList $argsList -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/monitor.err"
+    $monitor = Start-Process -FilePath "$PSHOME/pwsh.exe" -ArgumentList $argsList -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir/monitor.log" -RedirectStandardError "$dir/monitor.err"
     Write-Host "Results in $dir"
     for ($i = 0; $i -lt 150; $i++) {
         if ($monitor.HasExited) { break }
@@ -28,7 +28,11 @@ if (!$RunId) {
         }
         Start-Sleep -Milliseconds 100
     }
-    if ($monitor.HasExited -and $monitor.ExitCode -eq 0) { Get-Content "$dir/status.txt"; return }
+    if ($monitor.HasExited) {
+        if (Test-Path "$dir/status.txt") { Get-Content "$dir/status.txt" }
+        if ($monitor.ExitCode -eq 0) { return }
+        Get-Content "$dir/monitor.err"
+    }
     throw "Start unconfirmed. Check status.txt and monitor.err in $dir."
 }
 
@@ -37,6 +41,7 @@ if ($RunId -notmatch '^\d{8}-\d{6}-\d+$') { throw 'Invalid run ID.' }
 $dir = Join-Path $root "build/soaks/$RunId"
 if (Test-Path "$dir/status.txt") { throw 'Choose an empty results directory.' }
 $test = $null
+$private = $null
 $previous = @{}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $started = Get-Date -Format o
@@ -51,7 +56,21 @@ public static class SoakPower {
 "@
     # Keep Windows awake while allowing the display to turn off.
     if (![SoakPower]::SetThreadExecutionState(0x80000001u)) { throw 'Could not request system wakefulness.' }
-    $test = Start-Process -FilePath "$bin/dsp_test.exe" -ArgumentList "--soak $Seconds" -WorkingDirectory $bin -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir/audio.log" -RedirectStandardError "$dir/audio.err"
+    # Workers resolve snapshots relative to their executable. Never run against live files.
+    $private = New-Item -ItemType Directory -Path "$dir/private"
+    New-Item -ItemType Directory -Path "$private/PluginState" | Out-Null
+    foreach ($file in 'dsp_test.exe','VSTMic.Plugin.exe','VSTMic.json') {
+        Copy-Item -LiteralPath "$bin/$file" -Destination $private
+    }
+    $settings = Get-Content -Raw -LiteralPath "$private/VSTMic.json" | ConvertFrom-Json
+    foreach ($stage in $settings.chain) {
+        if ($stage.type -ne 'vst3' -or $stage.enabled -eq $false) { continue }
+        if ($stage.id -notmatch '^[a-f0-9-]{1,64}$') { throw 'Save the plugin chain before testing.' }
+        $file = "$($stage.id).bin"
+        if (!(Test-Path -LiteralPath "$bin/PluginState/$file")) { throw 'Missing plugin snapshot. Save your plugin settings first.' }
+        Copy-Item -LiteralPath "$bin/PluginState/$file" -Destination "$private/PluginState"
+    }
+    $test = Start-Process -FilePath "$private/dsp_test.exe" -ArgumentList "--overnight $Seconds" -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir/audio.log" -RedirectStandardError "$dir/audio.err"
     "RUNNING since $started for $Seconds seconds. Monitor $PID, test $($test.Id)." | Set-Content "$dir/status.txt"
     while (!$test.HasExited) {
         if (Test-Path "$dir/STOP") { $result = 'CANCELLED'; break }
@@ -86,7 +105,10 @@ public static class SoakPower {
         $result = if ($test.ExitCode -eq 0) { 'PASS' } else { "FAIL (exit $($test.ExitCode))" }
     }
 } finally {
-    if ($test -and !$test.HasExited) { $test.Kill(); $test.WaitForExit() }
+    if ($test -and !$test.HasExited) { $test.Kill($true); $test.WaitForExit() }
+    if ($private -and $private.FullName -eq [IO.Path]::GetFullPath((Join-Path $dir 'private'))) {
+        Remove-Item -LiteralPath $private.FullName -Recurse -Force -ErrorAction Continue
+    }
     if ('SoakPower' -as [type]) { [void][SoakPower]::SetThreadExecutionState(0x80000000u) }
     "$result. Started $started. Finished $(Get-Date -Format o). Requested $Seconds seconds." | Set-Content "$dir/status.txt"
 }

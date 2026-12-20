@@ -29,8 +29,8 @@ struct PacketTimes {
     }
 };
 
-// --speech explicitly uses saved plugin settings. Neither mode opens audio devices.
-inline int soak(unsigned seconds, const char* speechPath) {
+// Overnight and speech runs use private copies of saved plugin settings.
+inline int soak(unsigned seconds, const char* speechPath, bool overnight) {
     using namespace std::chrono;
     using Clock = steady_clock;
     auto session = loadSettings();
@@ -42,6 +42,8 @@ inline int soak(unsigned seconds, const char* speechPath) {
         speech.resize(size_t(bytes) / sizeof(float));
         if (!file.seekg(0).read(reinterpret_cast<char*>(speech.data()), bytes)) return 64;
         for (auto sample : speech) if (!std::isfinite(sample)) return 64;
+    }
+    if (speechPath || overnight) {
         for (auto& stage : session.stages)
             if (stage.enabled && stage.kind == L"vst3" && !std::filesystem::exists(
                 settingsPath().parent_path() / "PluginState" / (stage.id + L".bin"))) return 65;
@@ -52,6 +54,39 @@ inline int soak(unsigned seconds, const char* speechPath) {
     SignalChain chain(state, session, true);
     chain.waitForProbe();
     auto audio = std::make_unique<AudioTransport>(state);
+    // File I/O stays off both time-critical threads. Read only shared counters.
+    std::ofstream timeline;
+    std::jthread monitor;
+    if (overnight) {
+        timeline.open("diagnostics.csv");
+        if (!timeline) return 66;
+        timeline << "elapsed_s,captured,returned,fallback_frames,expired_frames,queue_loss_frames,"
+                    "underruns,drops,stage,processed,offline,no_budget,pending,worker_failures,delay_frames,measured,state_warning\n";
+        monitor = std::jthread([&](std::stop_token stop) {
+            auto start = Clock::now();
+            do {
+                std::this_thread::sleep_for(milliseconds(1000));
+                auto elapsed = duration_cast<milliseconds>(Clock::now() - start).count();
+                auto row = [&](size_t stage, const State::PluginStats& p) {
+                    timeline << elapsed / 1000.0 << ',' << unsigned(state.captured) << ',' << unsigned(state.completed)
+                             << ',' << unsigned(state.fallbackFrames) << ',' << unsigned(state.expired)
+                             << ',' << unsigned(state.queueLost) << ',' << unsigned(state.underruns)
+                             << ',' << unsigned(state.dropped) << ',' << stage << ',' << unsigned(p.processed)
+                             << ',' << unsigned(p.offline) << ',' << unsigned(p.noBudget) << ',' << unsigned(p.pending)
+                             << ',' << unsigned(p.failures) << ',' << unsigned(p.delay) << ',' << unsigned(p.measured)
+                             << ',' << unsigned(state.stateWarning) << '\n';
+                };
+                bool any = false;
+                for (size_t i = 0; i < State::slots; ++i) {
+                    if (!state.plugins[i].present) continue;
+                    row(i + 1, state.plugins[i]);
+                    any = true;
+                }
+                if (!any) row(0, {});
+                timeline.flush();
+            } while (!stop.stop_requested() && timeline);
+        });
+    }
     Handle work(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     Handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                                        TIMER_MODIFY_STATE | SYNCHRONIZE));
@@ -122,6 +157,11 @@ inline int soak(unsigned seconds, const char* speechPath) {
     SetEvent(work.value);
     dsp.join();
     audio->drain();
+    if (overnight) {
+        monitor.request_stop();
+        monitor.join();
+        if (!timeline) return 66;
+    }
     auto stats = audio->stats();
     std::wcout << L"Packets " << processed << L"/" << blocks << L", DSP >10ms " << overBudget
                << L", max ms " << maxMs << L", fallback frames " << stats.fallback
@@ -134,7 +174,7 @@ inline int soak(unsigned seconds, const char* speechPath) {
     processing.report(L"DSP");
     total.report(L"Submit to processed");
     bool plugins = chain.report();
-    if (speechPath && (state.stateWarning || !stats.outputPeak)) return 65;
+    if (((speechPath || overnight) && state.stateWarning) || (speechPath && !stats.outputPeak)) return 65;
     return plugins && processed == blocks && !invalid && !stats.expired && !stats.fallback &&
         !stats.lost && !stats.underruns && !stats.drops ? 0 : 2;
 }

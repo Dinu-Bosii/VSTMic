@@ -17,22 +17,27 @@ The UI test executable loads a fixed session. The production window excludes the
 
 ## Overnight run
 
-Use PowerShell 7 on Windows. Save the desired chain in the Release app, quit the app to avoid competing plugin instances, connect AC power and leave the lid open.
+Use PowerShell 7 on Windows. Save the desired chain in the Release app, quit the app to avoid competing plugin instances, connect AC power and check the lid power policy. Closing the lid is fine if Windows stays awake.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\overnight.ps1
 ```
 
-The default run lasts eight hours and samples resources approximately every 30 seconds. For a short trial append `-Seconds 60 -Interval 5`. Wait for RUNNING and note the printed results folder. The hidden monitor runs independently of the terminal. Locking Windows and turning off the display are fine. The monitor requests that Windows prevent idle sleep while it runs. Manual sleep, closing the lid, signing out or restarting can invalidate or interrupt the test.
+The runner copies the saved chain, enabled VST3 snapshots and test binaries into a private folder for each run. Missing snapshots stop the test. Workers use only the copies. Input is synthetic tone and noise, with no microphone capture or playback. The monitor removes the private folder on normal completion or cancellation. A forced shutdown can leave copies behind. Keep run folders local because logs can contain paths.
+
+The default run lasts eight hours and samples resources approximately every 30 seconds. For a short trial append `-Seconds 60 -Interval 5`. Wait for RUNNING and note the printed results folder. The hidden monitor runs independently of the terminal. Locking Windows and turning off the display are fine. The monitor requests that Windows prevent idle sleep while it runs. Manual sleep, signing out or restarting can invalidate or interrupt the test.
 
 Each run has a folder under `build/soaks/`. To cancel, create an empty file named `STOP` without an extension in that run's folder. Cancellation ends the test early and can leave the audio log incomplete.
 
 | File | Contents |
 | --- | --- |
 | status.txt | Start time, run state and final outcome. A stale RUNNING entry after a reboot means the run was interrupted. |
+| diagnostics.csv | Cumulative counters sampled about once per second by a separate thread. Stage numbers follow saved chain positions. Stage 0 indicates no plugin data yet. Transport totals repeat across plugin rows. |
 | audio.log | Worker startup messages and final DSP, queue and bypass totals |
 | resources.csv | Process IDs, start times, private memory, handles, threads and CPU as a percentage of machine capacity. The first CPU sample for each process is blank. |
 | audio.err and monitor.err | Diagnostic errors from the test and monitor |
+
+Use audio.log for final totals. Per-stage counters in diagnostics.csv update every 80 ms and may omit the last partial interval. Compare adjacent rows for the same stage to locate the first increase in bypasses or fallback. Do not sum cumulative counts. For runs over 24 hours watch for unsigned 32-bit counter rollover. A measured flag of 0 means the delay is unconfirmed.
 
 Check the audio report even after PASS. Resource samples can miss short-lived workers. Worker PID changes and repeated startup messages can help identify restarts. The report measures the synthetic host and its workers, excluding the tray, UI and hardware.
 
