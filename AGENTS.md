@@ -38,7 +38,16 @@ Use the relevant pstack skills below for implementation and review. Give indepen
 
 ## Verification and delivery
 
-For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Select a Low or Medium model and set `--effort low` or `--effort medium` explicitly. Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
+For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Choose one available model for each task unless the user specifies a preference.
+
+- Trivial tasks — Claude Sonnet 5.5 or Gemini Helium at Low or Medium effort.
+- Other routine tasks — Gemini Helium at Low or Medium effort.
+- Non-trivial tasks — Gemini Neon Medium.
+- Deep dives — Claude Opus 5.5 Medium or Gemini Neon Medium.
+
+Use `agy models` to check availability. Pass the selected ID with `--model` and match `--effort` to its suffix. Examples include `claude-sonnet-5-5-low`, `claude-sonnet-5-5-medium`, `claude-opus-5-5-medium`, `gemini-helium-low`, `gemini-helium-medium` and `gemini-4-neon-medium`. Use higher effort only when the user explicitly requests it.
+
+Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
 
 Run from the repository root in PowerShell. A running app may lock executables. Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
 
