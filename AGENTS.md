@@ -23,6 +23,19 @@ Start with [README](README.md) and [architecture](docs/architecture.md). Consult
 - Preserve the 48 kHz float path and dry-audio fallback. Keep allocations, disk access, plugin loading and unbounded waits off the real-time path. Keep worker waits bounded by the shared packet budget. Discard late results and preserve mute during fallback.
 - A failed plugin should bypass independently while the rest of the chain continues. Preserve independent retries with backoff and state restoration. Check transitions for delay changes and audible glitches. Never infer uninterrupted audio from a responsive UI.
 
+## pstack review criteria
+
+Use the relevant pstack skills below for implementation and review. Give independent reviewers the same criteria. If a skill is unavailable, follow the summary here.
+
+- `principle-test-behavior-not-implementation` — Drive the public interface and derive expected results independently from the requirement. Ask which broken behaviour would fail the test and whether an internal refactor would leave it passing. Avoid checking a fixture against itself or computing the expected answer with the code under test.
+- `principle-fix-root-causes` — Reproduce the failure, trace it to its source and verify the fix with the same case.
+- `principle-subtract-before-you-add` — Remove redundant checks and unused helpers before adding another abstraction. Preserve distinct failure cases.
+- `principle-boundary-discipline` — Validate external input where it enters. Test malformed settings, worker replies and device failures at those boundaries. Keep core logic independent of Windows adapters.
+- `principle-prove-it-works` — Check the actual result. Report what ran, what failed and what remains unverified.
+- `principle-encode-lessons-in-structure` — Turn recurring mistakes into regression tests, build checks or constraints that prevent recurrence.
+- `technical-writing` — Separate tutorials, procedures, reference and explanation. Use exact commands, paths and observable outcomes.
+- `unslop` — Cut filler, invented terminology and unsupported claims from documentation, reports and commit messages.
+
 ## Verification and delivery
 
 For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.

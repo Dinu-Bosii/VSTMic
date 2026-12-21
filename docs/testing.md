@@ -1,5 +1,7 @@
 # Testing VSTMic
 
+See the [test suite audit](test-audit.md) for known gaps and fault injection results.
+
 Run commands from the repository root. See [build instructions](../README.md#build-and-test).
 
 ```powershell
