@@ -16,7 +16,8 @@ void verifySettings(SettingsView& view) {
     view.updateSave();
     if (!view.get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Route selection");
     view.savedText = view.serialize();
-    if (!view.recovering && !view.rack.rows.empty()) {
+    if (view.recovering || view.rack.rows.empty()) throw hresult_error(E_FAIL, L"Missing default chain");
+    {
         auto toggle = view.rack.rows[0].FindName(L"Power").as<ToggleButton>();
         bool originalPower = toggle.IsChecked().Value();
         toggle.IsChecked(!originalPower);
@@ -27,13 +28,12 @@ void verifySettings(SettingsView& view) {
         if (view.get<Button>(L"Apply").IsEnabled()) throw hresult_error(E_FAIL, L"Power restore");
     }
     for (auto* bar : {&*view.inputMeter, &*view.outputMeter}) {
-        bar->update(0, nullptr);
-        bar->update(-12, nullptr);
+        bar->update(0, nullptr, 1000);
+        bar->update(-12, nullptr, 1799);
         if (bar->status.Text() != L"-12 dB" || bar->tip.Text() != L"-12 dBFS" ||
             bar->lit != 36 || bar->cells.back().Background() != bar->peak)
             throw hresult_error(E_FAIL, L"Routing peak hold");
-        bar->until = 0;
-        bar->update(-12, nullptr);
+        bar->update(-12, nullptr, 1800);
         if (bar->cells.back().Background() != bar->idle) throw hresult_error(E_FAIL, L"Peak expiry");
         bar->update(-96, nullptr);
         if (bar->status.Text() != L"Silent") throw hresult_error(E_FAIL, L"Routing silence");
@@ -67,7 +67,7 @@ void verifySettings(SettingsView& view) {
     view.rack.controls.back()[0].first.Value(93);
     if (vstmic::parseSettings(view.serialize()).stages.back().params.highPassHz != 93)
         throw hresult_error(E_FAIL, L"Edit appended effect");
-    if (count) {
+    {
         view.root.Measure({910, 826});
         view.root.Arrange({0, 0, 910, 826});
         view.rack.dragging = count;
@@ -76,13 +76,13 @@ void verifySettings(SettingsView& view) {
         if (view.rack.target != 0 || view.rack.offsets[count].Y() >= 0 || view.rack.offsets[0].Y() <= 0)
             throw hresult_error(E_FAIL, L"Drag up layout");
         view.rack.endDrag(true);
-        if (view.rack.stages.front().params.highPassHz != 93 || view.rack.liveIndex.front() != vstmic::EngineClient::slots)
+        if (vstmic::parseSettings(view.serialize()).stages.front().params.highPassHz != 93 || view.rack.liveIndex.front() != vstmic::EngineClient::slots)
             throw hresult_error(E_FAIL, L"Move to start");
         view.rack.dragging = 0;
         view.rack.pointerY = 100000;
         view.rack.track(false);
         view.rack.endDrag(true);
-        if (view.rack.stages.back().params.highPassHz != 93) throw hresult_error(E_FAIL, L"Move to end");
+        if (vstmic::parseSettings(view.serialize()).stages.back().params.highPassHz != 93) throw hresult_error(E_FAIL, L"Move to end");
     }
     view.rack.relocate(count, view.rack.stages.size());
     if (view.rack.stages.size() != count) throw hresult_error(E_FAIL, L"Remove effect");

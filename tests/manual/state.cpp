@@ -60,7 +60,7 @@ static int checkModule(const char* path) {
                 if (!snapshot.restore()) return 4;
                 auto actual = ctrl->getParamNormalized(param.id);
                 std::cout << info.name() << " parameter " << param.id << " expected " << target << " restored " << actual << std::endl;
-                if (std::abs(actual - target) >= .02) return 5;
+                if (!(std::abs(actual - target) < .02)) return 5;
                 if (pass == 1) {
                     if (warning || !snapshot.save() || !corrupt()) return 10;
                 } else {

@@ -14,10 +14,11 @@ int wmain(int argc, wchar_t** argv) {
         int visible = 0;
         for (int i = 0; i < 800; ++i) {
             if (!worker.processBlock(samples, 480, 1000)) return 4;
-            if (IsWindowVisible(hwnd) && ++visible == 100) break;
+            visible = IsWindowVisible(hwnd) ? visible + 1 : 0;
+            if (visible == 100) break;
             Sleep(10);
         }
-        if (!visible) return 5;
+        if (visible < 100) return 5;
         PostMessageW(hwnd, WM_CLOSE, 0, 0);
         for (int i = 0; i < 500 && IsWindowVisible(hwnd); ++i) Sleep(10);
         if (IsWindowVisible(hwnd)) return 6;

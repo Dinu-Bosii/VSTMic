@@ -26,18 +26,40 @@ int main() {
     for (int i = 0; i < 1300; ++i) {
         float packet[8];
         std::fill_n(packet, 8, float(i+1));
-        queue.submit(packet, 4, ring.position());
+        if (queue.submit(packet, 4, ring.position()) != (i < 2)) return 9;
         ring.push(packet, 4, 2);
         ring.render(rendered, 4, 2);
-        if (rendered[2] != float(i+1)) return 6;
+        for (int j = 0; j < 8; ++j)
+            if (rendered[j] != float(i + (j >= 2))) return 6;
         if (ring.underruns) return 8;
     }
     while (queue.processOne(transform)) {}
+    unsigned replies = 0;
     bool stale = false;
     queue.drain([&](float* data, unsigned n, size_t start, unsigned) {
+        stale |= start != 1 + 4 * replies++ || n != 4;
         stale |= ring.complete(start, data, n);
     });
-    if (stale || !ring.fallback) return 7;
+    if (replies != 2 || stale || !ring.fallback) return 7;
+
+    Buffer fresh(5);
+    fresh.push(nullptr, 1, 2);
+    float input[8]{1,1,1,1,1,1,1,1};
+    if (!queue.submit(input, 4, fresh.position())) return 10;
+    fresh.push(input, 4, 2);
+    if (!queue.processOne(transform)) return 11;
+    unsigned accepted = 0;
+    replies = 0;
+    queue.drain([&](float* data, unsigned n, size_t start, unsigned) {
+        ++replies;
+        if (start == 1 && n == 4 && fresh.complete(start, data, n)) ++accepted;
+    });
+    std::fill_n(rendered, 8, -1.f);
+    fresh.render(rendered, 4, 2);
+    if (replies != 1 || accepted != 1 || fresh.fallback != 1 || fresh.underruns) return 12;
+    if (rendered[0] != 0 || rendered[1] != 0) return 13;
+    for (int j = 2; j < 8; ++j)
+        if (!(rendered[j] > 1 && rendered[j] <= 2)) return 14;
     std::jthread worker([&](std::stop_token stop) {
         while (!stop.stop_requested())
             if (!queue.processOne(transform)) std::this_thread::yield();

@@ -23,9 +23,11 @@ int wmain(int argc, wchar_t** argv) {
     sample.queueLost = 480;
     sample.stage[2].fault = 1;
     auto report = Diagnostics(sample).text();
-    if (report.find(L"Stage 3 (bypassed)    2400 frames unconfirmed") == std::wstring::npos ||
-        report.find(L"No DSP budget    7") == std::wstring::npos || report.find(L"Reply pending    4") == std::wstring::npos ||
-        report.find(L"Queue rejected frames    480") == std::wstring::npos) return 40;
+    for (auto pos = report.find(L"  "); pos != std::wstring::npos; pos = report.find(L"  "))
+        report.erase(pos, 1);
+    if (report.find(L"Stage 3 (bypassed) 2400 frames unconfirmed") == std::wstring::npos ||
+        report.find(L"No DSP budget 7") == std::wstring::npos || report.find(L"Reply pending 4") == std::wstring::npos ||
+        report.find(L"Queue rejected frames 480") == std::wstring::npos) return 40;
     sample.resetDiagnostics();
     if (!Diagnostics(sample).plugins.empty() || sample.queueLost || sample.stage[2].fault) return 41;
     if (argc == 2) {
@@ -120,5 +122,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!matches(Phase::disconnectedInput, L"Input device disconnected", red)) return 8;
     if (!matches(Phase::disconnectedOutput, L"Output device disconnected", red)) return 9;
     if (!matches(Phase::disconnectedBoth, L"Input and output devices disconnected", red)) return 10;
+    if (!matches(Phase::captureStalled, L"Input stream stalled", red) ||
+        !matches(Phase::dryFallback, L"Processing delayed · check audio", amber)) return 42;
     if (!matches(Phase::stalled, L"Audio engine unresponsive", red)) return 11;
 }

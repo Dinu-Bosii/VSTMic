@@ -1,5 +1,5 @@
 #include "engine/effect.hpp"
-#include "engine/transport.hpp"
+#include "engine/output.hpp"
 #include <vector>
 #include <limits>
 using namespace vstmic;
@@ -106,12 +106,58 @@ int checkRouting() {
     }
     state.mute = 0;
     auto wet = audio.render(480);
-    if (std::abs(wet[958] - 0.02f) > 0.0001f) return 18;
+    if (!(std::abs(wet[958] - 0.02f) < 0.0001f)) return 18;
     state.bypass = 1;
     auto dry = audio.render(480);
-    if (std::abs(dry[958] - 0.01f) > 0.0001f) return 19;
+    if (!(std::abs(dry[958] - 0.01f) < 0.0001f)) return 19;
     auto muted = audio.render(240);
     if (muted[478] != 0 || state.fallbackFrames || state.underruns) return 20;
+    return 0;
+}
+
+int checkOutput(bool fallback, int mode) {
+    struct Sink {
+        float samples[960]{};
+        DWORD flags = 0;
+        unsigned releases = 0;
+        bool fail = false;
+        HRESULT GetBuffer(UINT32 n, BYTE** dst) {
+            if (fail) return E_FAIL;
+            *dst = reinterpret_cast<BYTE*>(samples);
+            return n == 480 ? S_OK : E_FAIL;
+        }
+        HRESULT ReleaseBuffer(UINT32 n, DWORD value) {
+            ++releases;
+            flags = value;
+            return n == 480 ? S_OK : E_FAIL;
+        }
+    } sink;
+    State state{};
+    AudioTransport audio(state);
+    float input[960];
+    std::fill_n(input, 960, 0.5f);
+    for (int i = 0; i < 4; ++i) {
+        audio.submit(input, 480, [] {});
+        if (!fallback) {
+            if (!audio.processOne([](auto&, unsigned, auto) { return 0u; })) return 42;
+            audio.drain();
+        }
+    }
+    state.mute = mode == 0;
+    state.test = mode == 1;
+    state.stop = mode == 2;
+    if (FAILED(writeOutput(sink, audio, state, 480, mode == 3)) || sink.releases != 1 ||
+        sink.flags != AUDCLNT_BUFFERFLAGS_SILENT) return 43;
+    for (auto sample : sink.samples) if (sample != 0) return 47;
+    std::fill_n(sink.samples, 960, -1.f);
+    state.mute = 0;
+    state.test = 0;
+    state.stop = 0;
+    if (FAILED(writeOutput(sink, audio, state, 480, false)) || sink.releases != 2 || sink.flags) return 44;
+    for (auto sample : sink.samples) if (sample != 0.5f) return 45;
+    if ((state.fallbackFrames != 0) != fallback) return 46;
+    sink.fail = true;
+    if (writeOutput(sink, audio, state, 480, false) != E_FAIL || sink.releases != 2) return 48;
     return 0;
 }
 
@@ -126,15 +172,37 @@ int checkDelay() {
     }
     DelayProbe probe;
     if (!probe.append(dry.data(), wet.data(), n) || probe.measure() != delay) return 21;
+    // Constant, distinct channels during recovery expose jumps and channel swaps.
+    for (unsigned i = 7999; i < n; ++i) {
+        dry[2*i] = 0.5f;
+        dry[2*i+1] = -0.25f;
+    }
     StageDelay stage;
     stage.mix(dry.data(), wet.data(), 4000, delay, true);
     std::fill_n(wet.data()+8000, 8000, 0.f);
     stage.mix(dry.data()+8000, wet.data()+8000, 4000, delay, false);
     if (wet[8000] != wet[7998]) return 22;
     std::fill_n(wet.data()+16000, 2*delay, 0.f);
-    stage.mix(dry.data()+16000, wet.data()+16000, 8000, delay, true);
-    for (unsigned i = 4240; i < n; ++i)
-        if (std::abs(wet[2*i] - dry[2*(i-delay)]) > 0.00001f) return 23;
+    // A recovered effect inverts polarity. Staying dry must fail this check.
+    for (unsigned i = 8000 + delay; i < n; ++i)
+        for (unsigned c : {0u, 1u}) wet[2*i+c] = -dry[2*(i-delay)+c];
+    stage.mix(dry.data()+16000, wet.data()+16000, n - 8000, delay, true);
+    for (unsigned i = 4240; i < n; ++i) {
+        for (unsigned c : {0u, 1u}) {
+            const float aligned = dry[2*(i-delay)+c];
+            float value = wet[2*i+c];
+            if (!std::isfinite(value)) return 23;
+            if (i < 8000 + delay) {
+                if (std::abs(value - aligned) > 0.00001f) return 23;
+            } else if (i >= 8000 + delay + 240) {
+                if (std::abs(value + aligned) > 0.00001f) return 23;
+            } else {
+                float step = (wet[2*(i-1)+c] - value) / aligned;
+                if (step < 0 || step > 0.02f) return 49;
+                if (i == 8000 + delay + 120 && std::abs(value / aligned) > 0.1f) return 50;
+            }
+        }
+    }
     std::fill(dry.begin(), dry.end(), 0.f);
     probe.append(dry.data(), dry.data(), n);
     if (probe.measure()) return 24;
@@ -175,6 +243,9 @@ int wmain(int argc, wchar_t** argv) {
         return simulate(argv[1]);
     }
     if (auto result = checkDelay()) return result;
+    for (bool fallback : {false, true})
+        for (int mode = 0; mode < 4; ++mode)
+            if (auto result = checkOutput(fallback, mode)) return result;
     if (auto result = checkRouting()) return result;
     if (auto result = checkContinuity()) return result;
     auto before = GetTickCount64();

@@ -2,6 +2,14 @@
 
 Scope covers the CTest targets, manual checks and overnight runner at `cbcdaf6`. The review used the [pstack criteria](../AGENTS.md#pstack-review-criteria). No application or test code changed.
 
+## Follow-up verification
+
+After strengthening the tests, all ten Release checks passed. Each of the eight experiments below ran in a separate include root with its own clean baseline. Every baseline passed and every injected fault failed its target. In table order the failure codes were 7, 7, 9, 10, 10, 6, 1 and 14. These results cover the selected faults only.
+
+The recovery suite now exercises queued audio at a simulated render sink, including mute, stop, probe, test mode and failed buffer acquisition. It checks both channels during recovery. The chain test checks downstream processing after a missing plugin. Additional checks cover malformed settings, preserved invalid files, status messages, peak timing and serialized effect order.
+
+Remaining gaps include real pointer input, hardware mute, snapshot restoration after a worker crash and speech audibility. The manual editor and snapshot targets built but were not run. The findings below describe the original audit.
+
 ## What passed with broken code
 
 All 10 Release tests passed with `ctest --preset release`. The following experiments used Clang C++20 and disposable header copies under `build`. Each unmodified unit executable passed before its header changed. Antigravity reviewed the test sources against all eight criteria. Codex verified findings against production code and ran the tests. Seven of the eight targeted faults escaped detection. This sample is too small and selective to estimate suite-wide coverage. Each row represents a separate run of the named test only.

@@ -20,8 +20,10 @@ int main() {
     b.push(samples, 960, 2);
     b.render(samples, 480, 2);
     for (int i = 0; i < 960; ++i) if (samples[i] != 0.25f) return 1;
+    std::fill_n(samples, 1920, -1.f);
     b.render(samples, 960, 2);
-    if (b.underruns != 1 || samples[1919] != 0) return 2;
+    if (b.underruns != 1) return 2;
+    for (int i = 960; i < 1920; ++i) if (samples[i] != 0) return 10;
     b.push(nullptr, 6000, 2);
     b.render(samples, 960, 2);
     for (float sample : samples) if (sample != 0) return 3;

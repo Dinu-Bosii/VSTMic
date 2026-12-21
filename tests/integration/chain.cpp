@@ -36,7 +36,11 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 8; ++i) chain.process(samples.data(), 480);
     if (state.stage[0].db != -96 || state.stage[1].db != -6 || state.stage[2].db != -96) return 11;
     state.mute = 1;
-    for (int i = 0; i < 7; ++i) chain.process(samples.data(), 480);
+    for (int i = 0; i < 7; ++i) {
+        samples.fill(-0.5f);
+        chain.process(samples.data(), 480);
+        for (auto sample : samples) if (sample != 0) return 20;
+    }
     if (state.stage[1].db != -6) return 17;
     chain.process(samples.data(), 480);
     if (samples[1] != 0 || state.stage[1].db != -96) return 12;
@@ -44,8 +48,15 @@ int main(int argc, char** argv) {
     State offline{};
     settings.stages[1].kind = L"vst3";
     settings.stages[1].path = L"missing-diagnostics-test.vst3";
+    settings.stages[2].enabled = true;
+    settings.stages[2].params.ratio = 1;
+    settings.stages[2].params.makeupDb = -20;
     SignalChain unavailable(offline, settings, true);
-    for (int i = 0; i < 8; ++i) unavailable.process(samples.data(), 480);
+    for (int i = 0; i < 8; ++i) {
+        samples.fill(-0.5f);
+        unavailable.process(samples.data(), 480);
+        for (auto sample : samples) if (!(std::abs(sample + 0.05f) < 0.00001f)) return 21;
+    }
     if (offline.plugins[0].present || !offline.plugins[1].present || offline.plugins[2].present ||
         offline.plugins[1].offline != 8 || offline.plugins[1].processed || !offline.stage[1].fault)
         return 19;

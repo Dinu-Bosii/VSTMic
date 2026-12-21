@@ -125,3 +125,9 @@ The v2 control mapping adds transport and per-stage counters. The I/O thread pub
 Each counter is atomic. A snapshot can span adjacent packets, a stalled worker can leave stale values and the last partial interval can be missing after a crash. Counts are unsigned 32-bit totals. A frame counter incrementing continuously at 48 kHz wraps after about 24.9 hours. Counts describe the internal transport, not physical endpoint losses.
 
 All ten Release tests passed, including missing-plugin offline counts at the saved index, late packet rejection, underruns, report rendering and reset. Two synthetic 60-second runs each processed 6,000 blocks per plugin. Neither run had processing times over 10 ms, bypasses, fallback, expired frames, queue losses, underruns, drops or invalid samples. Final DSP median was 2.3 ms, p99 was 4.2 ms and maximum was 6.37 ms. Neither plugin delay was confirmed with the synthetic signal. These tests used default plugin state and no hardware. Live tray navigation, clipboard transfer and report retention during device churn still require the manual checks in testing.md.
+
+## 2026-12-21 — Regression checks
+
+The [test audit follow-up](test-audit.md#follow-up-verification) records eight detected mutations and the remaining hardware gaps. Antigravity reviewed the changes using Gemini Neon Medium. Codex ran Release CTest and the isolated fault injections.
+
+A 60-second synthetic preflight processed 6,000 packets per plugin. One DSP call exceeded 10 ms. Maximum DSP time was 16.86 ms. There were no bypasses, fallback frames, expired results, queue losses, underruns, drops or invalid samples. Both delays remained unconfirmed. This run used default plugin state and overlapped local build work.

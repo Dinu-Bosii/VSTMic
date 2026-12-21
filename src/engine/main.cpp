@@ -1,5 +1,5 @@
 #include "engine/chain.hpp"
-#include "engine/transport.hpp"
+#include "engine/output.hpp"
 #include "platform/windows/wasapi.hpp"
 using namespace vstmic;
 
@@ -51,12 +51,7 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         check(output.client->GetCurrentPadding(&padding));
         UINT32 frames = output.capacity - padding;
         if (!frames) continue;
-        auto samples = audio->render(frames);
-        BYTE* bytes;
-        check(sink->GetBuffer(frames, &bytes));
-        const bool silent = probe || state.test || state.mute || state.stop;
-        if (!silent) std::copy_n(samples, frames * 2, reinterpret_cast<float*>(bytes));
-        check(sink->ReleaseBuffer(frames, silent ? AUDCLNT_BUFFERFLAGS_SILENT : 0));
+        check(writeOutput(*sink.Get(), *audio, state, frames, probe != 0));
         state.active = 1;
         state.heartbeat = LONG(++blocks);
     }

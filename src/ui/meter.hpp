@@ -81,11 +81,10 @@ struct StageMeter {
         addScale();
     }
 
-    void update(LONG db, const wchar_t* reason) {
+    void update(LONG db, const wchar_t* reason, ULONGLONG now = GetTickCount64()) {
         if (reason) db = -96;
         const int next = boundary(db);
         if (routing) {
-            auto now = GetTickCount64();
             if (next >= held || now >= until) {
                 if (held > lit) cells[held - 1].Background(idle);
                 held = next;

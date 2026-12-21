@@ -38,7 +38,7 @@ Use the relevant pstack skills below for implementation and review. Give indepen
 
 ## Verification and delivery
 
-For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
+For code changes, use Antigravity (`agy`) as the independent reviewer and tester. Select a Low or Medium model and set `--effort low` or `--effort medium` explicitly. Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
 
 Run from the repository root in PowerShell. A running app may lock executables. Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
 

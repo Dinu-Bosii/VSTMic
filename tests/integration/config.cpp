@@ -14,6 +14,16 @@ int main() {
         try { parseSettings(bad); return 8; }
         catch (const std::runtime_error&) {}
     }
+    for (auto bad : {
+        R"({"input":"","output":"","chain":[{"type":"unknown"}]})",
+        R"({"input":"","output":"","chain":[{"type":"vst3"}]})",
+        R"({"input":"","output":"","chain":[{"type":"vst3","path":"C:/a.vst3","id":"../a"}]})",
+        R"({"input":"","output":"","chain":[{"type":"vst3","path":"C:/a.vst3","id":"ab"},{"type":"vst3","path":"C:/b.vst3","id":"ab"}]})",
+        R"({"input":"","output":"","chain":[],"inputGain":-61})",
+        R"({"input":"","output":"","chain":[],"outputGain":19})"}) {
+        try { parseSettings(bad); return 18; }
+        catch (const std::runtime_error&) {}
+    }
     auto legacy = parseSettings(serializeSettings(settings));
     if (legacy.stages.size() != 3 || legacy.stages[2].params.ratio != 2 ||
         legacy.stages[2].params.thresholdDb != -20) return 1;
@@ -51,6 +61,10 @@ int main() {
     saveSettings(path, second);
     if (readSettings(path.wstring() + L".bak").input != L"A" ||
         reviewSettings(path, recovery).input != L"C" || recovery) return 16;
+    {
+        std::ifstream invalid(std::filesystem::path(path.wstring() + L".invalid"), std::ios::binary);
+        if (invalid.get() != '{' || invalid.get() != EOF) return 19;
+    }
     std::filesystem::remove(path);
     std::filesystem::remove(path.wstring() + L".bak");
     std::filesystem::remove(path.wstring() + L".invalid");
