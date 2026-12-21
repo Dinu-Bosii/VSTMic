@@ -14,21 +14,50 @@ class SignalChain {
     struct Node {
         Processor processor;
         State::Meter* slot;
+        bool shelf;
+        LONG seen = 0;
         PeakMeter peak{};
     };
     State& state;
     std::vector<Node> nodes;
+    const LONG generation;
     unsigned meterFrames = 0;
+    std::array<float, 2 * Block::limit> previous{};
+
+    template<class T>
+    void applyBuiltin(Node& node, T& current, float* samples, unsigned frames) {
+        Settings params;
+        if (!node.slot || frames > Block::limit ||
+            !state.params[node.slot - state.stage].read(node.seen, params, generation)) {
+            current.apply(samples, frames);
+            return;
+        }
+        // Crossfade one packet. Only the edited stage runs twice.
+        std::copy_n(samples, 2 * frames, previous.data());
+        auto old = current;
+        old.apply(previous.data(), frames);
+        if constexpr (std::is_same_v<T, Biquad>) {
+            current = node.shelf ? Biquad::highShelf(params.shelfHz, params.shelfDb)
+                                 : Biquad::highPass(params.highPassHz);
+        } else {
+            auto next = Compressor(params);
+            next.inheritEnvelope(current);
+            current = next;
+        }
+        current.apply(samples, frames);
+        for (unsigned i = 0; i < 2 * frames; ++i)
+            samples[i] = std::lerp(previous[i], samples[i], float(i / 2 + 1) / frames);
+    }
 
 public:
-    SignalChain(State& shared, const Session& settings, bool enabled) : state(shared) {
+    SignalChain(State& shared, const Session& settings, bool enabled) : state(shared), generation(shared.engineGeneration) {
         for (auto& slot : state.stage) { slot.db = -96; slot.editor = 0; slot.fault = 0; }
         if (!enabled) return;
         nodes.reserve(settings.stages.size());
         for (size_t i = 0; i < settings.stages.size(); ++i) {
             const auto& stage = settings.stages[i];
             if (stage.enabled)
-                nodes.push_back({createProcessor(stage), i < State::slots ? &state.stage[i] : nullptr});
+                nodes.push_back({createProcessor(stage), i < State::slots ? &state.stage[i] : nullptr, stage.kind == L"shelf"});
         }
     }
 
@@ -52,8 +81,8 @@ public:
         meterFrames += frames;
         const bool publish = meterFrames >= PeakMeter::interval;
         for (auto& node : nodes) {
-            if (auto* filter = std::get_if<Biquad>(&node.processor)) filter->apply(samples, frames);
-            else if (auto* comp = std::get_if<Compressor>(&node.processor)) comp->apply(samples, frames);
+            if (auto* filter = std::get_if<Biquad>(&node.processor)) applyBuiltin(node, *filter, samples, frames);
+            else if (auto* comp = std::get_if<Compressor>(&node.processor)) applyBuiltin(node, *comp, samples, frames);
             else {
                 auto& effect = std::get<Plugin>(node.processor);
                 bool failed = !effect->process(samples, frames, remainingMs(submitted, Clock::now()));

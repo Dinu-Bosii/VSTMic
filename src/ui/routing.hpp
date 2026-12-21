@@ -37,10 +37,23 @@ struct Routing {
                view.get<ComboBox>(L"CableDevice").SelectedIndex() >= 0;
     }
 
+    bool refreshing = false;
+    void watchSelections() {
+        for (auto key : {L"MicDevice", L"CableDevice"})
+            view.get<ComboBox>(key).SelectionChanged([this](auto&&, auto&&) {
+                if (!refreshing) view.needsCheck = true;
+            });
+    }
+
     void refresh() {
         auto mic = view.get<ComboBox>(L"MicDevice").SelectedIndex();
         auto out = view.get<ComboBox>(L"CableDevice").SelectedIndex();
-        devices(mic < 0 ? L"" : inputs.at(mic).id, out < 0 ? L"" : outputs.at(out).id);
+        // Rebuilding the list raises SelectionChanged even when the IDs stay the same.
+        refreshing = true;
+        try {
+            devices(mic < 0 ? L"" : inputs.at(mic).id, out < 0 ? L"" : outputs.at(out).id);
+        } catch (...) { refreshing = false; throw; }
+        refreshing = false;
     }
 
     void read(vstmic::Session& s) {

@@ -12,7 +12,7 @@ Start with [README](README.md) and [architecture](docs/architecture.md). Consult
 - Let users select both endpoints. Never silently substitute another microphone or enable self-monitoring by default.
 - Start new chains with built-in high-pass, high shelf and compressor effects only. Keep third-party plugins optional, removable and reorderable.
 - Keep audio running while hidden. Only an explicit click on the caption minimize button sends the window to the tray. Preserve normal taskbar behaviour. Closing the main window quits the app. Relaunching should restore access to the controls.
-- Preserve the native WinUI 3 design, seamless title bar, charcoal and orange palette, aligned square segmented dBFS meters, drag handles and per-effect menus. Show one actionable status with a colour indicator. Highlight Save changes only for pending edits or recovery.
+- Preserve the native WinUI 3 design, seamless title bar, charcoal and orange palette, aligned square segmented dBFS meters, drag handles and per-effect menus. Show one actionable status with a colour indicator. Autosave valid edits. Keep explicit approval for recovery and offer a retry after save failures.
 
 ## Architecture and reliability
 

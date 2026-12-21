@@ -42,6 +42,62 @@ void verifySettings(SettingsView& view) {
     view.get<Slider>(L"MicGain").Value(-3.5);
     if (view.routingKey() != initialRoute) throw hresult_error(E_FAIL, L"Gain changed routing");
     if (vstmic::parseSettings(view.serialize()).inputGain != -3.5) throw hresult_error(E_FAIL, L"Input gain");
+    auto restart = view.restartAudio;
+    static unsigned restarts = 0;
+    view.restartAudio = [] { ++restarts; };
+    view.updateSave(1000);
+    view.saveIfDue(1699);
+    if (std::filesystem::exists(view.destination)) throw hresult_error(E_FAIL, L"Early autosave");
+    view.saveIfDue(1700);
+    if (vstmic::readSettings(view.destination).inputGain != -3.5 || restarts != 1)
+        throw hresult_error(E_FAIL, L"Autosave");
+    auto name = L"Local\\VSTMic.UI.Test." + std::to_wstring(GetCurrentProcessId());
+    vstmic::Control peer(name.c_str(), true);
+    peer.state->active = 1;
+    view.engine.connect(name.c_str());
+    view.rack.controls[0][0].first.Value(111);
+    view.updateSave(2000);
+    if (view.routingKey() != initialRoute) throw hresult_error(E_FAIL, L"Effect parameter changed routing");
+    LONG seen = 0;
+    vstmic::Settings values;
+    if (peer.state->params[0].read(seen, values, 0))
+        throw hresult_error(E_FAIL, L"Edit reached retiring engine");
+    peer.state->engineGeneration.increment();
+    view.refresh();
+    if (!peer.state->params[0].read(seen, values, 1) || values.highPassHz != 111)
+        throw hresult_error(E_FAIL, L"Live filter edit");
+    peer.state->engineGeneration.increment();
+    view.needsCheck = true;
+    view.updateSave(2000);
+    view.saveIfDue(2700);
+    if (!peer.state->params[0].read(seen, values, 2) || values.highPassHz != 111 || restarts != 1)
+        throw hresult_error(E_FAIL, L"Reapply live edit after restart without another restart");
+    view.rack.controls[0][0].first.Value(112);
+    view.flushOnClose();
+    if (vstmic::readSettings(view.destination).stages[0].params.highPassHz != 112)
+        throw hresult_error(E_FAIL, L"Close before autosave");
+    view.recovering = true;
+    view.rack.controls[0][0].first.Value(113);
+    view.updateSave(3000);
+    view.saveIfDue(5000);
+    if (vstmic::readSettings(view.destination).stages[0].params.highPassHz != 112 ||
+        view.get<Button>(L"Apply").Visibility() != Visibility::Visible)
+        throw hresult_error(E_FAIL, L"Recovery requires explicit approval");
+    view.recovering = false;
+    peer.state->phase = vstmic::Phase::preview;
+    view.rack.controls[0][0].first.Value(114);
+    view.flushOnClose();
+    if (vstmic::readSettings(view.destination).stages[0].params.highPassHz != 112)
+        throw hresult_error(E_FAIL, L"Preview wrote settings");
+    peer.state->phase = vstmic::Phase::streaming;
+    if (view.commit(view.destination / "invalid.json") ||
+        view.get<Button>(L"Apply").Visibility() != Visibility::Visible)
+        throw hresult_error(E_FAIL, L"Missing save retry");
+    view.rack.controls[0][0].first.Value(112);
+    view.updateSave();
+    view.restartAudio = restart;
+    std::filesystem::remove(view.destination);
+    std::filesystem::remove(view.destination.wstring() + L".bak");
     auto original = vstmic::parseSettings(view.serialize());
     auto count = original.stages.size();
     view.rack.appendEffect(0);

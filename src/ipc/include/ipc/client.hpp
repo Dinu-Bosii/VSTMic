@@ -13,6 +13,7 @@ public:
     static constexpr auto slots = State::slots;
     void connect(const wchar_t* name) { mapping = std::make_unique<Control>(name, false); }
     bool active() { return state().active != 0; }
+    bool preview() { return state().phase == Phase::preview; }
     bool muted() { return state().mute != 0; }
     bool bypassed() { return state().bypass != 0; }
     void toggleMute() { state().mute.toggle(); }
@@ -30,6 +31,14 @@ public:
         if (!mapping || state().test) return;
         auto& value = side == Gain::input ? state().inputGain : state().outputGain;
         value = LONG(std::lround(db * 10));
+    }
+
+    LONG deviceRevision() { return state().devicesChanged; }
+    LONG generation() { return state().engineGeneration; }
+    bool adjust(size_t index, const Settings& settings, LONG engine) {
+        if (index >= slots || !active() || state().test || generation() != engine) return false;
+        state().params[index].publish(settings, engine);
+        return generation() == engine && active();
     }
 
     struct Level { LONG db; bool fault; bool editor; };

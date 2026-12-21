@@ -130,6 +130,13 @@ struct Rack {
             }
         };
         filter(L"");
+        Button rescan;
+        rescan.Content(box_value(L"Rescan plugins"));
+        rescan.Click([this, filter, search](auto&&, auto&&) {
+            discover();
+            filter(search.Text());
+        });
+        body.Children().Append(rescan);
         search.TextChanged([filter](auto const& sender, auto&&) {
             filter(sender.template as<TextBox>().Text());
         });
@@ -305,7 +312,12 @@ struct Rack {
                 });
                 std::error_code ec;
                 ToolTipService::SetToolTip(name, box_value(hstring(s.path)));
-                if (!std::filesystem::exists(s.path, ec)) name.Text(caption + L" · missing");
+                if (!std::filesystem::exists(s.path, ec)) {
+                    name.Text(caption + L" · missing");
+                    addItem(L"Locate missing plugin…").Click([this, i](auto&&, auto&&) {
+                        locate(i);
+                    });
+                }
             } else {
                 addFields(row, s);
                 auto panel = row.FindName(L"Params").as<StackPanel>();
@@ -324,19 +336,40 @@ struct Rack {
             list.Children().Append(hint);
         }
     }
+    static std::wstring browsePlugin() {
+        wchar_t file[32768]{};
+        OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
+        dialog.hwndOwner = GetActiveWindow();
+        dialog.lpstrFile = file;
+        dialog.nMaxFile = 32768;
+        dialog.lpstrFilter = L"VST3 modules\0*.vst3\0\0";
+        dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+        return GetOpenFileNameW(&dialog) ? file : L"";
+    }
+
+    void locate(size_t i) {
+        auto path = browsePlugin();
+        if (path.empty()) return;
+        if (_wcsicmp(std::filesystem::path(path).filename().c_str(),
+                     std::filesystem::path(stages.at(i).path).filename().c_str())) {
+            view.notifyError(L"Choose the same VST3 filename to preserve plugin settings.");
+            return;
+        }
+        try {
+            readRows();
+            stages[i].path = path;
+            liveIndex[i] = vstmic::EngineClient::slots;
+            rebuild();
+        } catch (...) { view.notifyError(L"Check effect values before locating the plugin."); }
+    }
+
     void appendEffect(size_t choice, bool browse = false) {
         try {
             readRows();
             auto item = catalog.at(choice);
             if (browse) {
-                wchar_t file[32768]{};
-                OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
-                dialog.hwndOwner = GetActiveWindow();
-                dialog.lpstrFile = file;
-                dialog.nMaxFile = 32768;
-                dialog.lpstrFilter = L"VST3 modules\0*.vst3\0\0";
-                dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
-                if (!GetOpenFileNameW(&dialog)) return;
+                auto file = browsePlugin();
+                if (file.empty()) return;
                 item = {L"vst3", file};
             }
             if (item.kind == L"vst3") {

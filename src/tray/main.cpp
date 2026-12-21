@@ -17,7 +17,7 @@ namespace {
 using namespace vstmic;
 constexpr auto windowClass = L"VSTMic.Tray.1";
 constexpr UINT trayEvent = WM_APP + 1, devicesChanged = WM_APP + 2, showMenu = WM_APP + 3;
-enum Command { mute = 1, bypass, restart, quit, settings, startup, copyReport };
+enum Command { mute = 1, bypass, restart, quit, settings, startup, copyReport, shortcuts, refreshDevices };
 
 bool copyText(HWND owner, const std::wstring& text) {
     auto bytes = (text.size() + 1) * sizeof(wchar_t);
@@ -218,9 +218,10 @@ class Tray {
         };
         if (!AssignProcessToJobObject(job->value, pi.hProcess)) abortLaunch();
         if (!finished.empty()) previousReport.swap(finished);
+        state.active = 0;
+        state.engineGeneration.increment();
         state.resetDiagnostics();
         heartbeat = 0;
-        state.active = 0;
         state.stateWarning = 0;
         state.heartbeat = 0;
         progress = {};
@@ -367,6 +368,27 @@ class Tray {
         return std::to_wstring(db) + L" dB" + (db >= 0 ? L" (peak)" : L"");
     }
 
+    bool hotkeys = false;
+    void setHotkeys(bool enable) {
+        constexpr UINT modifiers = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
+        if (enable && RegisterHotKey(window, mute, modifiers, 'M') &&
+            RegisterHotKey(window, bypass, modifiers, 'B') &&
+            RegisterHotKey(window, settings, modifiers, 'V')) {
+            hotkeys = true;
+            return;
+        }
+        for (auto key : {mute, bypass, settings}) UnregisterHotKey(window, key);
+        hotkeys = false;
+        if (enable) {
+            auto warning = icon;
+            warning.uFlags = NIF_INFO;
+            warning.dwInfoFlags = NIIF_WARNING;
+            wcscpy_s(warning.szInfoTitle, L"VSTMic");
+            wcscpy_s(warning.szInfo, L"Shortcut already in use. No global shortcuts enabled.");
+            Shell_NotifyIconW(NIM_MODIFY, &warning);
+        }
+    }
+
     void menu() {
         auto popup = CreatePopupMenu();
         AppendMenuW(popup, MF_DISABLED, 0, status.c_str());
@@ -399,9 +421,11 @@ class Tray {
             AppendMenuW(diagnostics, 0, copyReport, L"&Copy diagnostics report");
         }
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(popup, 0, settings, L"&Open VSTMic");
-        AppendMenuW(popup, state.mute ? MF_CHECKED : 0, mute, L"&Mute microphone");
-        AppendMenuW(popup, state.bypass ? MF_CHECKED : 0, bypass, L"&Bypass all effects");
+        AppendMenuW(popup, 0, settings, hotkeys ? L"&Open VSTMic\tCtrl+Alt+Shift+V" : L"&Open VSTMic");
+        AppendMenuW(popup, state.mute ? MF_CHECKED : 0, mute, hotkeys ? L"&Mute microphone\tCtrl+Alt+Shift+M" : L"&Mute microphone");
+        AppendMenuW(popup, state.bypass ? MF_CHECKED : 0, bypass, hotkeys ? L"&Bypass all effects\tCtrl+Alt+Shift+B" : L"&Bypass all effects");
+        AppendMenuW(popup, hotkeys ? MF_CHECKED : 0, shortcuts, L"Global shortcuts for this session");
+        AppendMenuW(popup, 0, refreshDevices, L"Refresh audio devices");
         AppendMenuW(popup, 0, restart, L"&Restart audio and reload settings");
         AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
         auto command = startupCommand();
@@ -423,6 +447,12 @@ class Tray {
         DestroyMenu(popup);
         PostMessageW(window, WM_NULL, 0, 0);
         if (action == copyReport && !copyText(window, report)) MessageBeep(MB_ICONWARNING);
+        if (action == shortcuts) setHotkeys(!hotkeys);
+        if (action == refreshDevices && !preview) {
+            state.devicesChanged.increment();
+            recovery.reset();
+            refresh();
+        }
         if (action == settings) openSettings();
         if (action == quit) PostQuitMessage(0);
         if (action == mute) state.mute.toggle();
@@ -471,12 +501,13 @@ public:
         icon.uID = 1;
         icon.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
         icon.uCallbackMessage = trayEvent;
-        phase(Phase::starting, true);
+        phase(preview ? Phase::preview : Phase::starting, true);
         SetTimer(window, 1, 1000, nullptr);
         PostMessageW(window, devicesChanged, 0, 0);
     }
 
     ~Tray() {
+        if (hotkeys) setHotkeys(false);
         devices->UnregisterEndpointNotificationCallback(listener.Get());
         Shell_NotifyIconW(NIM_DELETE, &icon);
         if (icon.hIcon) DestroyIcon(icon.hIcon);
@@ -485,6 +516,12 @@ public:
 
     LRESULT handle(UINT msg, WPARAM w, LPARAM l) {
         if (msg == explorerStarted) Shell_NotifyIconW(NIM_ADD, &icon);
+        else if (msg == WM_HOTKEY && hotkeys) {
+            if (w == settings) openSettings();
+            if (w == mute) state.mute.toggle();
+            if (w == bypass) state.bypass.toggle();
+            update();
+        }
         else if (msg == WM_POWERBROADCAST && w == PBT_APMRESUMEAUTOMATIC) {
             stop();
             paused = false;
@@ -495,7 +532,7 @@ public:
         }
         else if (msg == devicesChanged) SetTimer(window, 2, 300, nullptr);
         else if (msg == WM_TIMER && w == 3) recheckUI();
-        else if (msg == WM_TIMER && w == 2) refresh();
+        else if (msg == WM_TIMER && w == 2) { state.devicesChanged.increment(); refresh(); }
         else if (msg == WM_TIMER && w == 1) tick();
         else if (msg == WM_CLOSE || (msg == WM_ENDSESSION && w)) PostQuitMessage(0);
         else if (msg == showMenu || (msg == trayEvent && l == WM_LBUTTONUP)) openSettings();

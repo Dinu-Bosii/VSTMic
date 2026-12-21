@@ -38,3 +38,9 @@ VSTMic.exe
 The DSP target consumes parameter definitions without linking the JSON implementation. The UI and tray enumerate endpoints independently of stream creation. The UI reads and writes live controls through EngineClient. Keep mapping layouts compatible across all executables and deploy the binaries together.
 
 Construct processors before streaming. Keep file access, JSON, plugin loading and UI work off the audio path. Gain changes take effect live. Saving a routing or effect change requests an engine restart.
+
+## Live edits and persistence
+
+The UI publishes numeric built-in settings through the v3 control mapping. Each slot has a version and an engine generation. The DSP thread skips partial, invalid or stale edits without waiting. The edited processor crossfades over one packet. The compressor retains its envelope. The first 256 positions support live updates. Later positions require a restart.
+
+The tray increments the generation before resuming the suspended engine. After requesting a routing restart, the UI waits for the generation to change before sending further parameters. Disk writes use the existing validated replacement and backup path on the UI side. Recovery requires explicit confirmation. Preview uses the same controls without saving.

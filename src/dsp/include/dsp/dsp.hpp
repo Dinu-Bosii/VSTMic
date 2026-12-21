@@ -55,6 +55,8 @@ class Compressor {
     static double coefficient(double ms) { return std::exp(-1000 / (ms * rate)); }
 
 public:
+    void inheritEnvelope(const Compressor& old) { envelope = old.envelope; }
+
     explicit Compressor(const Settings& s)
         : threshold(std::pow(10., s.thresholdDb / 20)), slope(1 / s.ratio - 1),
           attack(coefficient(s.attackMs)), release(coefficient(s.releaseMs)),

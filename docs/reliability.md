@@ -131,3 +131,9 @@ All ten Release tests passed, including missing-plugin offline counts at the sav
 The [test audit follow-up](test-audit.md#follow-up-verification) records eight detected mutations and the remaining hardware gaps. Antigravity reviewed the changes using Gemini Neon Medium. Codex ran Release CTest and the isolated fault injections.
 
 A 60-second synthetic preflight processed 6,000 packets per plugin. One DSP call exceeded 10 ms. Maximum DSP time was 16.86 ms. There were no bypasses, fallback frames, expired results, queue losses, underruns, drops or invalid samples. Both delays remained unconfirmed. This run used default plugin state and overlapped local build work.
+
+## 2026-12-21 — Live settings and automatic saves
+
+All ten local Release tests passed. The chain test covers partial, stale and invalid parameter updates and a compressor gain transition. The UI test exercises live filter edits through a private mapping, a restart during an edit, delayed saving, closing with a pending edit, recovery approval, preview isolation and a failed save. A separate preview left the saved JSON unchanged. Antigravity reviewed the changes and rechecked the restart and autosave fixes.
+
+Two 60-second synthetic runs each processed 6,000 blocks per plugin. The first failed with one call over 10 ms (21.72 ms peak), 480 expired frames and 480 dry fallback frames. The repeat passed with a 4.82 ms peak and no late or fallback frames. Both runs had zero plugin bypasses, queue losses, underruns, drops and invalid samples. Neither confirmed plugin delay. The original timing spike remains unexplained. Hardware hot-plug, audible transitions, global shortcut conflicts and plugin relocation still need interactive verification.

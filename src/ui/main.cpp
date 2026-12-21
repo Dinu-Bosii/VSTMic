@@ -84,6 +84,8 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             check_bool(SetPropW(h, L"VSTMic.Settings", HANDLE(1)));
             check_bool(SetWindowSubclass(h, caption, 1, 0));
 #ifdef VSTMIC_UI_TESTS
+            view.destination = std::filesystem::temp_directory_path() /
+                (L"VSTMic-ui-" + std::to_wstring(GetCurrentProcessId()) + L".json");
             view.bind(vstmic::parseSettings("{}"));
             verifySettings(view);
 #else
@@ -103,6 +105,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             timer.Start();
             window.Closed([this](auto&&, auto&&) {
                 timer.Stop();
+                if (!testing) view.flushOnClose();
                 if (!testing && sameTray()) PostMessageW(tray, WM_CLOSE, 0, 0);
                 Exit();
             });

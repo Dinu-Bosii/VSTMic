@@ -1,6 +1,9 @@
 #pragma once
 #include "ipc/handle.hpp"
 #include <type_traits>
+#include "config/parameters.hpp"
+#include <bit>
+#include <iterator>
 
 namespace vstmic {
 enum class Phase : LONG {
@@ -25,6 +28,35 @@ public:
 using Counter = SharedWord<LONG>;
 static_assert(sizeof(Counter) == sizeof(LONG) && sizeof(SharedWord<Phase>) == sizeof(LONG));
 
+// Single UI writer. Skip a concurrent edit and try again next packet.
+struct LiveParams {
+    Counter version, generation, values[std::size(fields)];
+    void publish(const Settings& settings, LONG engine) {
+        LONG current = version;
+        const auto start = static_cast<unsigned>(current) | 1u;
+        version = LONG(start);
+        generation = engine;
+        for (size_t i = 0; i < std::size(fields); ++i)
+            values[i] = std::bit_cast<LONG>(float(settings.*fields[i].value));
+        version = LONG(start + 1);
+    }
+    bool read(LONG& seen, Settings& out, LONG engine) const {
+        LONG before = version;
+        if (!before || before == seen || (before & 1)) return false;
+        if (generation != engine) return false;
+        Settings next;
+        for (size_t i = 0; i < std::size(fields); ++i) {
+            double v = std::bit_cast<float>(LONG(values[i]));
+            if (!(v >= fields[i].low && v <= fields[i].high)) return false;
+            next.*fields[i].value = v;
+        }
+        if (before != version) return false;
+        seen = before;
+        out = next;
+        return true;
+    }
+};
+
 struct State {
     Counter mute, bypass, stop, active, faults, heartbeat, test;
     Counter inputDb, outputDb;
@@ -37,6 +69,9 @@ struct State {
     struct PluginStats {
         Counter present, processed, offline, noBudget, pending, failures, delay, measured;
     } plugins[slots];
+
+    LiveParams params[slots];
+    Counter devicesChanged, engineGeneration;
 
     void resetDiagnostics() {
         captured = 0;
@@ -54,7 +89,7 @@ struct State {
 };
 
 static_assert(std::is_standard_layout_v<State> && std::is_trivially_destructible_v<State>);
-static_assert(sizeof(State) == (20 + 11 * State::slots) * sizeof(LONG));
+static_assert(sizeof(State) == (22 + (13 + std::size(fields)) * State::slots) * sizeof(LONG));
 
 // Sample once per supervisor tick. Packet progress is independent of audio level.
 struct Progress {
@@ -117,7 +152,7 @@ struct Control {
     Handle mapping;
     State* state;
     Control(const wchar_t* name, bool owner)
-        : Control(std::wstring(name) + L".v2", owner) {}
+        : Control(std::wstring(name) + L".v3", owner) {}
 private:
     Control(const std::wstring& name, bool owner)
         : mapping(owner ? CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,

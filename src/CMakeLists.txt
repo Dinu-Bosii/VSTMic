@@ -16,6 +16,7 @@ target_include_directories(vstmic_devices INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(vstmic_devices INTERFACE vstmic_options ole32 uuid)
 target_link_libraries(vstmic_platform INTERFACE vstmic_devices)
 target_link_libraries(vstmic_dsp INTERFACE vstmic_model)
+target_link_libraries(vstmic_ipc INTERFACE vstmic_model)
 target_link_libraries(vstmic_engine INTERFACE vstmic_audio vstmic_dsp vstmic_config vstmic_ipc)
 target_link_libraries(vstmic_plugin INTERFACE vstmic_ipc)
 target_link_libraries(vstmic_tray INTERFACE vstmic_ipc)

@@ -44,6 +44,31 @@ int main(int argc, char** argv) {
     if (state.stage[1].db != -6) return 17;
     chain.process(samples.data(), 480);
     if (samples[1] != 0 || state.stage[1].db != -96) return 12;
+    // Change the compressor in place. A partial write must leave gain unchanged.
+    State live{};
+    auto dynamics = settings;
+    dynamics.stages[1].enabled = false;
+    dynamics.stages[2].enabled = true;
+    dynamics.stages[2].params.ratio = 1;
+    SignalChain running(live, dynamics, true);
+    auto params = dynamics.stages[2].params;
+    params.makeupDb = -20;
+    live.params[2].publish(params, 99);
+    samples.fill(1);
+    running.process(samples.data(), 480);
+    if (samples.back() != 1) return 25;
+    live.params[2].version = 3;
+    samples.fill(1);
+    running.process(samples.data(), 480);
+    if (samples.back() != 1) return 22;
+    live.params[2].publish(params, 0);
+    running.process(samples.data(), 480);
+    if (!(samples.front() > .99f && std::abs(samples.back() - .1f) < .001f)) return 23;
+    params.makeupDb = 999;
+    live.params[2].publish(params, 0);
+    samples.fill(1);
+    running.process(samples.data(), 480);
+    for (auto value : samples) if (!(std::abs(value - .1f) < .001f)) return 24;
     // A missing third-party effect must publish offline bypasses at its saved position.
     State offline{};
     settings.stages[1].kind = L"vst3";
