@@ -35,10 +35,10 @@
     </Grid.RowDefinitions>
     <Grid x:Name="Header" Background="#222327" BorderThickness="0,0,0,1" BorderBrush="#343538">
         <StackPanel Margin="24,0" Spacing="12" Orientation="Horizontal" VerticalAlignment="Center">
-            <Viewbox Width="40" Height="27">
-                <Canvas Width="452" Height="300">
+            <Viewbox Width="40" Height="20">
+                <Canvas Width="422" Height="214">
                     <!-- Both contours of assets/VSTMic.svg, rotated 180 degrees about (226,150). -->
-                    <Path Width="452" Height="300" Stretch="None" Fill="#FF853A" Data="M213 49 Q195 43 172 43 H117 C60 43 15 91 15 150 S60 257 117 257 H177
+                    <Path Width="422" Height="214" Stretch="Fill" Fill="#FF853A" Data="M213 49 Q195 43 172 43 H117 C60 43 15 91 15 150 S60 257 117 257 H177
                         C241 257 310 209 310 150 Q310 117 286 96 Q263 94 242 98
                         C266 113 278 128 278 150 C278 184 234 211 192 211 H118
                         C85 211 58 184 58 150 S85 89 118 89 H159 Q181 64 213 49 Z
@@ -46,9 +46,9 @@
                         C211 43 142 91 142 150 Q142 183 166 204 Q189 206 210 202
                         C186 187 174 172 174 150 C174 116 218 89 260 89 H334
                         C367 89 394 116 394 150 S367 211 334 211 H293 Q271 236 239 251 Z"/>
-                    <Rectangle Canvas.Left="193" Canvas.Top="131.5" Width="14" Height="37" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
-                    <Rectangle Canvas.Left="219" Canvas.Top="115.5" Width="14" Height="69" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
-                    <Rectangle Canvas.Left="245" Canvas.Top="131.5" Width="14" Height="37" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
+                    <Rectangle Canvas.Left="178" Canvas.Top="88.5" Width="14" Height="37" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
+                    <Rectangle Canvas.Left="204" Canvas.Top="72.5" Width="14" Height="69" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
+                    <Rectangle Canvas.Left="230" Canvas.Top="88.5" Width="14" Height="37" RadiusX="7" RadiusY="7" Fill="#FF853A"/>
                 </Canvas>
             </Viewbox>
             <TextBlock FontFamily="Bahnschrift" Text="VSTMic" FontSize="20" FontWeight="SemiBold" TextLineBounds="Tight" VerticalAlignment="Center"/>
