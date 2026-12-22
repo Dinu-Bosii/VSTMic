@@ -35,12 +35,18 @@ These are design goals. See the [README](../README.md) for available features, t
 
 Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and measured or unconfirmed alignment delay. Keep a shareable snapshot of the last streaming session across engine restarts. Keep identifiers, audio and plugin state out of reports. Never block playback to format or copy them.
 
-## Roadmap
+## Roadmap (v1.0 scope)
 
-As of 22 December 2026, tray diagnostics, live built-in effect edits, automatic saves, UI alignment refinements and the symmetric interlocking chain icon/header are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) and [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally) and packages an x64 ZIP.
+As of 22 December 2026, tray diagnostics, live built-in effect edits, automatic saves, UI alignment refinements, the symmetric interlocking chain icon/header, and the Inno Setup installer are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) and [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally), and publishes both `VSTMic-Setup-x64.exe` and `VSTMic-windows-x64.zip` with SHA-256 checksums.
 
-1. **Verify portable deployment on a clean machine.** Smoke-test the CI x64 ZIP on a clean Windows 11 machine (with Windows App Runtime 1.7 and VC++ x64 runtime) before starting installer work.
-2. **Longer live hardware soak (optional).** Measure end-to-end latency and CPU/memory on real devices over extended sessions.
+Planned implementation order for v1.0:
+
+1. **Performance benchmarking.** Establish reproducible baseline measurements for latency, CPU, and memory across the supervisor, UI, engine, and plugin workers.
+2. **Configuration import and export.** Export and import built-in effect parameters and per-instance VST3 states. Preserve local device selections by default, handle missing plugins gracefully, allow rollback on import failure, and exclude personal identifiers and machine-specific paths.
+3. **Reset defaults per effect instance.** Add a per-row reset-to-defaults action for built-in effects and VST3 plugins (defined for VST3 as a freshly initialized instance's state). Preserve chain position, enabled state, and instance identity so duplicate plugins reset independently.
+4. **Live latency, CPU, and memory readout.** Toggle the status bar area currently showing `WASAPI / 48 kHz / Stereo` by clicking (persisted preference, with hover for details). Distinguish estimated processing latency from measured end-to-end latency, aggregate CPU and memory across supervisor, UI, engine, and plugin workers, and sample at a low frequency off the audio thread.
+5. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
+6. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
 
 ## Performance validation
 
