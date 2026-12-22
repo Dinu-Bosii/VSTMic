@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="452" height="300" viewBox="0 0 452 300" role="img" aria-labelledby="title">
   <title id="title">VSTMic — interlocking links and audio waveform</title>
-  <rect width="256" height="256" fill="#222326"/>
-  <g fill="none" stroke="#ff893d" stroke-width="24">
-    <path d="M16 128a52 52 0 0 1 52-52h42a52 52 0 0 1 0 104H68a52 52 0 0 1-52-52Z"/>
-    <path d="M94 128a52 52 0 0 1 52-52h42a52 52 0 0 1 0 104h-42a52 52 0 0 1-52-52Z"/>
-    <!-- The right link passes over at the top, the left at the bottom. -->
-    <path stroke="#222326" stroke-width="34" d="M94 128a52 52 0 0 1 52-52h24M162 128a52 52 0 0 1-52 52H86"/>
-    <path d="M94 128a52 52 0 0 1 52-52h24M162 128a52 52 0 0 1-52 52H86"/>
-    <path stroke-width="8" stroke-linecap="round" d="M115 119v18m13-29v40m13-29v18"/>
+  <rect width="452" height="300" fill="#1e1f23"/>
+  <g fill="#ff853a">
+    <path d="M219 50 Q201 44 175 44 H117 C60 44 15 92 15 151 S60 257 117 257 H178
+      C242 257 310 209 310 151 Q310 117 285 95 Q265 92 243 97
+      C266 113 278 128 278 151 C278 185 236 211 197 211 H118
+      C85 211 58 184 58 151 S85 89 118 89 H163 Q189 64 219 50 Z"/>
+    <path d="M239 251 Q257 257 280 257 H334 C391 257 437 209 437 150 S391 43 334 43 H275
+      C212 43 142 96 142 151 Q142 183 164 203 Q189 207 213 203
+      C188 188 173 173 173 151 C173 117 224 87 268 87 L334 88
+      C366 88 393 116 393 150 S366 211 334 211 H295 Q271 238 239 251 Z"/>
+    <rect x="194" y="133" width="14" height="37" rx="7"/>
+    <rect x="219.5" y="116.5" width="14" height="69" rx="7"/>
+    <rect x="245" y="133" width="14" height="37" rx="7"/>
   </g>
 </svg>
