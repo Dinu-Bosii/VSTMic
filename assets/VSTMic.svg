@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">VSTMic — interlocking links and audio waveform</title>
+  <rect width="256" height="256" fill="#222326"/>
+  <g fill="none" stroke="#ff893d" stroke-width="24">
+    <path d="M16 128a52 52 0 0 1 52-52h42a52 52 0 0 1 0 104H68a52 52 0 0 1-52-52Z"/>
+    <path d="M94 128a52 52 0 0 1 52-52h42a52 52 0 0 1 0 104h-42a52 52 0 0 1-52-52Z"/>
+    <!-- The right link passes over at the top, the left at the bottom. -->
+    <path stroke="#222326" stroke-width="34" d="M94 128a52 52 0 0 1 52-52h24M162 128a52 52 0 0 1-52 52H86"/>
+    <path d="M94 128a52 52 0 0 1 52-52h24M162 128a52 52 0 0 1-52 52H86"/>
+    <path stroke-width="8" stroke-linecap="round" d="M115 119v18m13-29v40m13-29v18"/>
+  </g>
+</svg>
