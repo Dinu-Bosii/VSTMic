@@ -38,4 +38,4 @@ jobs:
           path: dist
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$env:GITHUB_REF_NAME" dist/VSTMic-windows-x64.zip dist/VSTMic-windows-x64.zip.sha256 --generate-notes
+        run: gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" dist/VSTMic-windows-x64.zip dist/VSTMic-windows-x64.zip.sha256 --generate-notes
