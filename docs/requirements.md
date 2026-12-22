@@ -37,12 +37,10 @@ Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and m
 
 ## Roadmap
 
-As of 22 December 2026, tray diagnostics, live built-in effect edits and automatic saves are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test and packages an x64 ZIP.
+As of 22 December 2026, tray diagnostics, live built-in effect edits, automatic saves, UI alignment refinements and the symmetric interlocking chain icon/header are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) and [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally) and packages an x64 ZIP.
 
-1. **Verify live audio first.** Measure continuity at the receiving endpoint during device reconnection, sleep and resume, plugin recovery and live edits. Compare audible gaps with the tray diagnostics. The cause of the earlier scheduling stall remains unknown.
-2. **Finish everyday usability checks.** Test global shortcut conflicts and plugin relocation. Confirm saved settings survive a restart.
-3. **Verify development and release infrastructure.** Run the WinUI settings test on an interactive desktop and smoke-test the CI ZIP on a clean Windows 11 machine.
-4. **Finish visual identity and distribution.** Check the selected orange interlocking chain icon (concept B) across window, taskbar and tray sizes. Defer installer work until portable deployment is verified.
+1. **Verify portable deployment on a clean machine.** Smoke-test the CI x64 ZIP on a clean Windows 11 machine (with Windows App Runtime 1.7 and VC++ x64 runtime) before starting installer work.
+2. **Longer live hardware soak (optional).** Measure end-to-end latency and CPU/memory on real devices over extended sessions.
 
 ## Performance validation
 
