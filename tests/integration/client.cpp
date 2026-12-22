@@ -44,7 +44,10 @@ int main() {
     state.stage[last].fault = 1;
     state.stage[last].editor = 1;
     auto level = client.level(last);
-    if (level.db != -14 || !level.fault || !level.editor || !silent(client.level(State::slots))) return 7;
+    if (level.db != -14 || !level.fault || level.loading || !level.editor || !silent(client.level(State::slots))) return 7;
+    state.stage[last].fault = 2;
+    level = client.level(last);
+    if (level.db != -14 || level.fault || !level.loading || !level.editor) return 7;
     state.test = 1;
     client.setGain(Gain::output, 7);
     if (client.outputDb() != -96 || state.outputGain != 12 || client.gain(Gain::output, 4) != 4) return 8;

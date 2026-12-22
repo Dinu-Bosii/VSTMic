@@ -56,8 +56,10 @@ public:
         nodes.reserve(settings.stages.size());
         for (size_t i = 0; i < settings.stages.size(); ++i) {
             const auto& stage = settings.stages[i];
-            if (stage.enabled)
+            if (stage.enabled) {
+                if (stage.kind == L"vst3" && i < State::slots) state.stage[i].fault = 2;
                 nodes.push_back({createProcessor(stage), i < State::slots ? &state.stage[i] : nullptr, stage.kind == L"shelf"});
+            }
         }
     }
 
@@ -86,12 +88,13 @@ public:
             else {
                 auto& effect = std::get<Plugin>(node.processor);
                 bool failed = !effect->process(samples, frames, remainingMs(submitted, Clock::now()));
+                bool loading = failed && effect->loading();
                 warning = std::max(warning, effect->stateWarning());
                 latency += effect->latency();
-                if (failed) ++faults;
+                if (failed && !loading) ++faults;
                 if (node.slot) {
                     node.slot->editor = effect->editor();
-                    node.slot->fault = failed;
+                    node.slot->fault = loading ? 2 : failed ? 1 : 0;
                     if (publish) {
                         auto& stats = state.plugins[node.slot - state.stage];
                         stats.processed = LONG(effect->processed);

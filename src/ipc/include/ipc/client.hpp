@@ -41,11 +41,12 @@ public:
         return generation() == engine && active();
     }
 
-    struct Level { LONG db; bool fault; bool editor; };
+    struct Level { LONG db; bool fault; bool editor; bool loading = false; };
     Level level(size_t index) {
-        if (index >= slots || !active()) return {-96, false, false};
+        if (index >= slots || !active()) return {-96, false, false, false};
         auto& slot = state().stage[index];
-        return {slot.db, bool(slot.fault), bool(slot.editor)};
+        LONG fault = slot.fault;
+        return {slot.db, fault == 1, bool(slot.editor), fault == 2};
     }
     void openEditor(size_t index) {
         if (index >= slots || !active()) return;

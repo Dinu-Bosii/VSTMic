@@ -109,6 +109,7 @@ class Effect {
     std::wstring path, executable, instance;
     std::unique_ptr<Worker> worker;
     std::atomic<bool> online{false};
+    std::atomic<bool> initializing{true};
     Handle failed{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
     Handle cancel{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     Handle initialized{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
@@ -167,6 +168,7 @@ public:
             unsigned failures = 0;
             while (!stop.stop_requested()) {
                 bool started = load();
+                initializing.store(false);
                 SetEvent(initialized.value);
                 if (started) {
                     auto since = GetTickCount64();
@@ -207,6 +209,7 @@ public:
 
     unsigned latency() const { return delay; }
     bool hasMeasurement() const { return calibrated; }
+    bool loading() const { return initializing.load(); }
 
     bool process(float* samples, unsigned frames, DWORD budgetMs) {
         if (!frames || frames > Block::limit) return false;
