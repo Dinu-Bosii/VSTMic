@@ -28,7 +28,7 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
     requireSuccess(processor->setupProcessing(setup));
     requireSuccess(component->setActive(true));
     // Activation and latency queries belong to the controller thread.
-    ipc.block->latency = processor->getLatencySamples();
+    InterlockedExchange(&ipc.block->latency, LONG(processor->getLatencySamples()));
     Handle requestChange(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     Handle resumed(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     std::atomic<bool> activated{true};
@@ -71,7 +71,7 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
                 out[0][i] = out[1][i] = 0;
             }
             params.clearQueue();
-            if (editor.parameterChanged.exchange(false)) ++block.parameterRevision;
+            if (editor.parameterChanged.exchange(false)) InterlockedIncrement(&block.parameterRevision);
             editor.changes.transferChangesTo(params);
             data.inputParameterChanges = &params;
             if (processor->process(data) != kResultOk) break;
@@ -91,8 +91,8 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
         if (wake == WAIT_OBJECT_0 + 1) {
             activated = component->setActive(false) == kResultOk && component->setActive(true) == kResultOk;
             if (activated) {
-                ipc.block->latency = processor->getLatencySamples();
-                ++ipc.block->latencyRevision;
+                InterlockedExchange(&ipc.block->latency, LONG(processor->getLatencySamples()));
+                InterlockedIncrement(&ipc.block->latencyRevision);
             }
             SetEvent(resumed.value);
             continue;

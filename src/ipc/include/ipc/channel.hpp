@@ -5,13 +5,13 @@ namespace vstmic {
 struct Block {
     static constexpr unsigned limit = 2048;
     unsigned frames;
-    unsigned latency;
+    volatile LONG latency;
     LONG editor;
     float input[limit * 2];
     float output[limit * 2];
     volatile LONG stateWarning;
-    unsigned latencyRevision;
-    unsigned parameterRevision;
+    volatile LONG latencyRevision;
+    volatile LONG parameterRevision;
 };
 
 struct Channel {

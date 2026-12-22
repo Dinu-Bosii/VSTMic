@@ -89,9 +89,9 @@ public:
 
     LONG stateWarning() const { return InterlockedCompareExchange(&ipc.block->stateWarning, 0, 0); }
     LONG editor() const { return ipc.block->editor; }
-    unsigned latency() const { return ipc.block->latency; }
-    unsigned parameterRevision() const { return ipc.block->parameterRevision; }
-    unsigned revision() const { return ipc.block->latencyRevision; }
+    unsigned latency() const { return unsigned(InterlockedCompareExchange(&ipc.block->latency, 0, 0)); }
+    unsigned parameterRevision() const { return unsigned(InterlockedCompareExchange(&ipc.block->parameterRevision, 0, 0)); }
+    unsigned revision() const { return unsigned(InterlockedCompareExchange(&ipc.block->latencyRevision, 0, 0)); }
 
     ~Worker() {
         if (!pendingSince && !hung) {

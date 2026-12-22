@@ -75,7 +75,7 @@ class Tray {
     bool testing;
     bool preview;
     bool replacing;
-    DWORD started = GetTickCount();
+    ULONGLONG started = GetTickCount64();
     std::wstring name = L"Local\\VSTMic.Control." + std::to_wstring(GetCurrentProcessId());
     Control control{name.c_str(), true};
     State& state = *control.state;
@@ -306,11 +306,11 @@ class Tray {
 
     void tick() {
         if (preview) {
-            if (GetTickCount() - started > 30000 || (ui && WaitForSingleObject(ui->value, 0) != WAIT_TIMEOUT))
+            if (GetTickCount64() - started > 30000 || (ui && WaitForSingleObject(ui->value, 0) != WAIT_TIMEOUT))
                 PostQuitMessage(0);
             return;
         }
-        if (testing && GetTickCount() - started > 75000) { PostQuitMessage(1); return; }
+        if (testing && GetTickCount64() - started > 75000) { PostQuitMessage(1); return; }
         if (!child) {
             if (recovery.pending()) {
                 if (recovery.due(GetTickCount64())) refresh();
@@ -324,7 +324,7 @@ class Tray {
         }
         DWORD code;
         if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0 && GetExitCodeProcess(child, &code)) {
-            if (code == 3 && replacing && GetTickCount() - started < 10000) {
+            if (code == 3 && replacing && GetTickCount64() - started < 10000) {
                 // The old engine job may still be releasing the device mutex.
                 retry();
             } else if (code == 3 || code == 4) {

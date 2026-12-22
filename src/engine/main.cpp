@@ -51,10 +51,16 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
         check(output.client->GetCurrentPadding(&padding));
         UINT32 frames = output.capacity - padding;
         if (!frames) continue;
-        check(writeOutput(*sink.Get(), *audio, state, frames, probe != 0));
+        while (frames) {
+            UINT32 chunk = std::min<UINT32>(frames, Block::limit);
+            check(writeOutput(*sink.Get(), *audio, state, chunk, probe != 0));
+            frames -= chunk;
+        }
         state.active = 1;
         state.heartbeat = LONG(++blocks);
     }
+    output.client->Stop();
+    input.client->Stop();
     dsp.request_stop();
     SetEvent(work.handle);
     dsp.join();
