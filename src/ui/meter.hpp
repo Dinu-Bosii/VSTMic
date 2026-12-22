@@ -46,8 +46,17 @@ struct StageMeter {
             Canvas origin;
             anchor(origin, i, routing ? 0 : 2);
             TextBlock label;
-            label.SizeChanged([](auto const& sender, SizeChangedEventArgs const& args) {
-                Canvas::SetLeft(sender.template as<TextBlock>(), (1.0 - args.NewSize().Width) / 2);
+            label.SizeChanged([db, font](auto const& sender, SizeChangedEventArgs const& args) {
+                double shift = 0;
+                if (db < 0) {
+                    TextBlock probe;
+                    probe.FontFamily(font);
+                    probe.FontSize(11);
+                    probe.Text(L"-");
+                    probe.Measure({100, 100});
+                    shift = probe.DesiredSize().Width;
+                }
+                Canvas::SetLeft(sender.template as<TextBlock>(), (1.0 - args.NewSize().Width - shift) / 2);
             });
             label.FontFamily(font);
             label.FontSize(11);

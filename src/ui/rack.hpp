@@ -321,8 +321,16 @@ struct Rack {
             } else {
                 addFields(row, s);
                 auto panel = row.FindName(L"Params").as<StackPanel>();
-                edit.Click([panel](auto&&, auto&&) {
-                    panel.Visibility(panel.Visibility() == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible);
+                auto titleArea = row.FindName(L"TitleArea").as<Grid>();
+                auto toggle = [panel, edit]() {
+                    bool open = panel.Visibility() != Visibility::Visible;
+                    panel.Visibility(open ? Visibility::Visible : Visibility::Collapsed);
+                    edit.Text(open ? L"Hide settings" : L"Adjust settings");
+                };
+                edit.Click([toggle](auto&&, auto&&) { toggle(); });
+                titleArea.Tapped([toggle](auto&&, Input::TappedRoutedEventArgs const& e) {
+                    toggle();
+                    e.Handled(true);
                 });
             }
             menu.Items().Append(MenuFlyoutSeparator());

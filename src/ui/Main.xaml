@@ -40,13 +40,13 @@
                     <Path Fill="#FF873C" Data="M 53,7 C 50,5 46,4 43,4 L 26,4 C -9,4 -9,56 26,56 L 44,56 C 58,56 69,45 69,31 C 69,24 66,19 62,16 L 56,16 Q 52,16 49,18 C 55,20 60,25 60,31 C 60,39 52,46 44,46 L 26,46 C 5,46 5,14 26,14 L 42,14 Q 46,10 53,7 Z M 47,53 C 50,55 54,56 57,56 L 74,56 C 109,56 109,4 74,4 L 56,4 C 42,4 31,15 31,29 C 31,36 34,41 38,44 L 44,44 Q 48,44 51,42 C 45,40 40,35 40,29 C 40,21 48,14 56,14 L 74,14 C 95,14 95,46 74,46 L 58,46 Q 54,50 47,53 Z M 42,26 Q 44,22 46,26 L 46,34 Q 44,38 42,34 Z M 48,22 Q 50,18 52,22 L 52,38 Q 50,42 48,38 Z M 54,26 Q 56,22 58,26 L 58,34 Q 56,38 54,34 Z"/>
                 </Canvas>
             </Viewbox>
-            <TextBlock FontFamily="Bahnschrift" Text="VSTMic" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock FontFamily="Bahnschrift" Text="VSTMic" FontSize="20" FontWeight="SemiBold" TextLineBounds="Tight" VerticalAlignment="Center"/>
         </StackPanel>
     </Grid>
     <ScrollViewer x:Name="Scroller" Grid.Row="1">
         <StackPanel Spacing="12" Padding="24,18,24,16">
             <Grid>
-                <TextBlock FontFamily="Bahnschrift" Text="AUDIO ROUTING" FontSize="13" Foreground="#C3C4C9" VerticalAlignment="Center"/>
+                <TextBlock FontFamily="Bahnschrift" Text="AUDIO ROUTING" FontSize="16" Foreground="#C3C4C9" TextLineBounds="Tight" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <Button x:Name="Refresh" AutomationProperties.Name="Refresh devices" ToolTipService.ToolTip="Refresh devices"
                             Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0">
@@ -70,7 +70,7 @@
                     </Grid>
                     <Grid>
                         <ComboBox FontFamily="Bahnschrift" x:Name="MicDevice" PlaceholderText="Select input" AutomationProperties.Name="Input device"
-                                  HorizontalAlignment="Stretch" Height="42" Padding="30,0,32,0" VerticalContentAlignment="Center"
+                                  HorizontalAlignment="Stretch" Height="42" Padding="30,2,32,0" VerticalContentAlignment="Center"
                                   Background="#303133" BorderThickness="0" CornerRadius="6"/>
                         <FontIcon Glyph="&#xE720;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"
                                   HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -102,7 +102,7 @@
                     </Grid>
                     <Grid>
                         <ComboBox FontFamily="Bahnschrift" x:Name="CableDevice" PlaceholderText="Select output" AutomationProperties.Name="Output device"
-                                  HorizontalAlignment="Stretch" Height="42" Padding="30,0,32,0" VerticalContentAlignment="Center"
+                                  HorizontalAlignment="Stretch" Height="42" Padding="30,2,32,0" VerticalContentAlignment="Center"
                                   Background="#303133" BorderThickness="0" CornerRadius="6"/>
                         <FontIcon Glyph="&#xE7F6;" FontSize="14" Foreground="#CCCCCE" Margin="10,0,0,0"
                                   HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -124,9 +124,7 @@
                 </StackPanel>
             </Grid>
             <Grid Margin="0,10,0,0">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock FontFamily="Bahnschrift" Text="Signal chain" FontSize="24" FontWeight="SemiBold"/>
-                </StackPanel>
+                <TextBlock FontFamily="Bahnschrift" Text="SIGNAL CHAIN" FontSize="16" Foreground="#C3C4C9" TextLineBounds="Tight" VerticalAlignment="Center"/>
                 <Button FontFamily="Bahnschrift" x:Name="Add" Content="+  Add effect" HorizontalAlignment="Right"
                         Background="#FF9148" Foreground="#1B1C1F" Padding="16,8" CornerRadius="7"/>
             </Grid>
@@ -138,8 +136,8 @@
             <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Border x:Name="Indicator" Height="10" Width="10" CornerRadius="5" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" FontFamily="Bahnschrift" x:Name="Status" TextTrimming="CharacterEllipsis" Foreground="#E8E8EA" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" FontFamily="Bahnschrift" VerticalAlignment="Center" Foreground="#BABCC1" Text="WASAPI   /   48 kHz   /   Stereo"/>
+        <TextBlock Grid.Column="1" FontFamily="Bahnschrift" x:Name="Status" TextTrimming="CharacterEllipsis" Foreground="#E8E8EA" TextLineBounds="Tight" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" FontFamily="Bahnschrift" TextLineBounds="Tight" VerticalAlignment="Center" Foreground="#BABCC1" Text="WASAPI   /   48 kHz   /   Stereo"/>
         <Button Grid.Column="3" x:Name="Apply" Visibility="Collapsed" FontFamily="Bahnschrift" Width="134" IsEnabled="False" Content="Save changes" Background="#FF873C" Foreground="#17181A">
             <Button.Resources>
                 <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#333438"/>
