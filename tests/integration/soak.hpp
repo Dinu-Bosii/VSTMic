@@ -29,6 +29,28 @@ struct PacketTimes {
     }
 };
 
+struct SoakPacer {
+    using Clock = std::chrono::steady_clock;
+    using TimePoint = Clock::time_point;
+    static constexpr auto period = std::chrono::milliseconds(10);
+
+    TimePoint nextDue;
+    unsigned lateInputs = 0;
+    double maxInputLag = 0;
+
+    explicit SoakPacer(TimePoint start) : nextDue(start) {}
+
+    TimePoint due() const { return nextDue; }
+
+    void recordWake(TimePoint wake) {
+        auto late = wake - nextDue;
+        double lag = std::chrono::duration<double, std::milli>(late).count();
+        if (late > period) ++lateInputs;
+        maxInputLag = std::max(maxInputLag, lag);
+        nextDue = (late >= period ? wake : nextDue) + period;
+    }
+};
+
 // Overnight and speech runs use private copies of saved plugin settings.
 inline int soak(unsigned seconds, const char* speechPath, bool overnight) {
     using namespace std::chrono;
@@ -90,8 +112,8 @@ inline int soak(unsigned seconds, const char* speechPath, bool overnight) {
     Handle work(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     Handle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                                        TIMER_MODIFY_STATE | SYNCHRONIZE));
-    unsigned overBudget = 0, processed = 0, accepted = 0, lateInputs = 0, slowDispatch = 0;
-    double maxInputLag = 0, maxDispatch = 0, maxTotal = 0;
+    unsigned overBudget = 0, processed = 0, accepted = 0, slowDispatch = 0;
+    double maxDispatch = 0, maxTotal = 0;
     PacketTimes processing, total;
     double maxMs = 0;
     std::jthread dsp([&](std::stop_token stop) {
@@ -118,20 +140,20 @@ inline int soak(unsigned seconds, const char* speechPath, bool overnight) {
     unsigned seed = 42;
     size_t invalid = 0;
     AudioPriority ioPriority;
-    const auto origin = Clock::now();
+    SoakPacer pacer(Clock::now());
     const unsigned blocks = seconds * 100;
     for (unsigned index = 0; index < blocks; ++index) {
-        auto due = origin + milliseconds(10ull * index);
-        auto ticks = duration_cast<nanoseconds>(due - Clock::now()).count() / 100;
+        auto due = pacer.due();
+        auto now = Clock::now();
+        auto ticks = duration_cast<nanoseconds>(due - now).count() / 100;
         if (ticks > 0) {
             LARGE_INTEGER interval{};
             interval.QuadPart = -ticks;
             if (!SetWaitableTimer(timer.value, &interval, 0, nullptr, nullptr, FALSE) ||
                 WaitForSingleObject(timer.value, 5000) != WAIT_OBJECT_0) return 3;
+            now = Clock::now();
         }
-        double lag = duration<double, std::milli>(Clock::now()-due).count();
-        if (lag > 10) ++lateInputs;
-        maxInputLag = std::max(maxInputLag, lag);
+        pacer.recordWake(now);
         audio->drain();
         float samples[960];
         for (unsigned i = 0; i < 480; ++i) {
@@ -168,7 +190,7 @@ inline int soak(unsigned seconds, const char* speechPath, bool overnight) {
                << L", expired " << stats.expired << L", queue loss " << stats.lost
                << L", underruns " << stats.underruns << L", drops " << stats.drops
                << L", nonfinite samples " << invalid << L'\n';
-    std::wcout << L"Input wakeups >10ms late " << lateInputs << L", max ms " << maxInputLag
+    std::wcout << L"Input wakeups >10ms late " << pacer.lateInputs << L", max ms " << pacer.maxInputLag
                << L", DSP queue waits >10ms " << slowDispatch << L", max ms " << maxDispatch
                << L", max submit-to-processed ms " << maxTotal << L'\n';
     processing.report(L"DSP");

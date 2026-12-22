@@ -24,6 +24,22 @@ int main(int argc, char** argv) {
         SignalChain::remainingMs(submitted, submitted + 15500us) != 1 ||
         SignalChain::remainingMs(submitted, submitted + 16ms) != 0 ||
         SignalChain::remainingMs(submitted, submitted + 24ms) != 0) return 18;
+    // Synthetic soak pacing: small jitter preserves cadence; >=10 ms stalls rebase without hiding lag.
+    const auto pacerOrigin = SoakPacer::TimePoint{};
+    SoakPacer pacer(pacerOrigin);
+    if (pacer.due() != pacerOrigin) return 26;
+    pacer.recordWake(pacerOrigin + 3500us);
+    if (pacer.due() != pacerOrigin + 10ms || pacer.lateInputs != 0 ||
+        std::abs(pacer.maxInputLag - 3.5) >= 0.001) return 27;
+    pacer.recordWake(pacerOrigin + 84324us);
+    if (pacer.due() != pacerOrigin + 94324us || pacer.lateInputs != 1 ||
+        std::abs(pacer.maxInputLag - 74.324) >= 0.001) return 28;
+    pacer.recordWake(pacerOrigin + 96324us);
+    if (pacer.due() != pacerOrigin + 104324us || pacer.lateInputs != 1 ||
+        std::abs(pacer.maxInputLag - 74.324) >= 0.001) return 29;
+    pacer.recordWake(pacerOrigin + 114324us);
+    if (pacer.due() != pacerOrigin + 124324us || pacer.lateInputs != 1 ||
+        std::abs(pacer.maxInputLag - 74.324) >= 0.001) return 30;
     auto settings = parseSettings("{}");
     // Monitoring indices follow saved rows, even when disabled rows are skipped.
     State state{};

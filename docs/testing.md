@@ -45,7 +45,7 @@ Check the audio report even after PASS. Resource samples can miss short-lived wo
 
 ## Interpret the offline soak
 
-Run `build/windows/bin/Release/dsp_test.exe --soak 60` for one minute. Use 28800 seconds for eight hours on a machine that will stay awake. Each second submits 100 packets of synthetic stereo audio. The workers load the selected modules without saved snapshots. The timing window starts after the initialization wait.
+Run `build/windows/bin/Release/dsp_test.exe --soak 60` for one minute. Use 28800 seconds for eight hours on a machine that will stay awake. Each second submits 100 packets of synthetic stereo audio. If a synthetic wakeup is a full 10 ms period or more late, the harness records the real lag and rebases subsequent 10 ms deadlines on the actual wake to avoid synthetic catch-up bursts while still submitting all packets. The workers load the selected modules without saved snapshots. The timing window starts after the initialization wait.
 
 DSP time measures the chain call. Submit-to-processed time also includes waiting for the DSP thread. Both report p50, p95, p99 and p99.9 rounded up to 0.1 ms, with a final bucket above 100 ms. The raw maximum and count over 10 ms expose rare stalls that percentiles can hide. These measurements exclude device latency and playback buffering.
 
