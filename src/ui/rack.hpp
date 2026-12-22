@@ -400,7 +400,7 @@ struct Rack {
             bool current = index < vstmic::EngineClient::slots && index < liveEnabled.size();
             auto slot = view.engine.level(index);
             const wchar_t* reason = !current ? L"Pending" : !liveEnabled[index] ? L"Off" :
-                !view.engine.active() ? (!view.engine.preview() && stages[i].kind == L"vst3" ? L"Loading" : nullptr) :
+                !view.engine.active() ? (view.engine.starting() && stages[i].kind == L"vst3" ? L"Loading" : nullptr) :
                 view.engine.bypassed() ? L"Bypassed" :
                 slot.loading ? L"Loading" : slot.fault ? L"Fault" : nullptr;
             meters[i].update(slot.db, reason);

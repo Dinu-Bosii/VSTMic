@@ -14,6 +14,10 @@ public:
     void connect(const wchar_t* name) { mapping = std::make_unique<Control>(name, false); }
     bool active() { return state().active != 0; }
     bool preview() { return state().phase == Phase::preview; }
+    bool starting() {
+        Phase p = state().phase;
+        return p == Phase::starting || p == Phase::loading || p == Phase::restarting || p == Phase::streaming;
+    }
     bool muted() { return state().mute != 0; }
     bool bypassed() { return state().bypass != 0; }
     void toggleMute() { state().mute.toggle(); }

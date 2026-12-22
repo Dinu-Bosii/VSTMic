@@ -158,3 +158,13 @@ Run `20261222-012058-20800` passed from 01:20:59 to 09:21:11 UTC on revision `54
 176 DSP calls exceeded the 10 ms packet period. No input wakeup or DSP queue wait exceeded 10 ms. The longest wakeup delay was 7.45 ms, so the overnight run did not exercise the new stall handling. The injected replay above covers that case. One plugin’s alignment delay remained unconfirmed.
 
 The test used synthetic input and copies of saved plugin snapshots. These timings exclude physical devices and do not establish end-to-end microphone latency or audible continuity.
+
+## 2026-12-22 — Live hardware continuity verification
+
+Hardware checks ran on Windows 11 with a physical USB microphone, headphones output, VB-Audio Virtual Cable and the saved chain (built-in high-pass, Plugin A, Plugin B, high shelf, compressor).
+
+- **Virtual cable baseline (`cable_test.exe`)** — Passed (`997 Hz` return amplitude `0.003638`, `46,560` received frames).
+- **Live engine probes (`--probe` 5 s and `--stress` 30 s)** — Both passed with silent output: `499` and `2,999` blocks respectively, `0` dry fallback frames, `0` DSP queue drops, `0` expired frames, `0` underruns, `0` dropped frames and `0` plugin bypasses. Both plugins measured alignment delay (`1,694` and `3,360` frames).
+- **Interactive live audio** — Live built-in effect edits, microphone disconnect/reconnect, and Windows sleep/resume all recovered audio automatically.
+- **Live plugin worker crash** — Terminating Plugin A's worker process while streaming kept the microphone and Plugin B running with `0` dry fallback frames, `0` queue rejections, `0` late DSP frames and `0` output underruns across `9,412` captured blocks (`1` worker failure, `1,045` offline blocks during reload, automatic recovery with `1,694` frames re-measured).
+- **UI fix** — Fixed VST3 rows showing `Loading` while waiting on a disconnected microphone; `Loading` now appears only when the engine is actively starting or restarting. All 10 Release CTest checks passed.
