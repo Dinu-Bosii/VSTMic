@@ -9,7 +9,13 @@ Real-time Windows 11 x64 microphone processor with a native WinUI 3 interface, b
 
 ## Quick start
 
-VSTMic requires the x64 **Windows App Runtime 1.7** and **Visual C++ x64** runtime. Keep all four executables (`VSTMic.exe`, `VSTMic.UI.exe`, `VSTMic.Engine.exe`, `VSTMic.Plugin.exe`), `VSTMic.json`, and `Microsoft.WindowsAppRuntime.Bootstrap.dll` in the same folder.
+Download `VSTMic-Setup-x64.exe` (installer, no admin required) or `VSTMic-windows-x64.zip` (portable) from [Releases](https://github.com/Dinu-Bosii/VSTMic/releases).
+
+VSTMic requires the x64 **Windows App Runtime 1.7** and **Visual C++ x64** runtime:
+
+```powershell
+winget install Microsoft.WindowsAppRuntime.1.7 Microsoft.VCRedist.2015+.x64
+```
 
 1. Launch `VSTMic.exe` (or `VSTMic.exe --background` for tray-only startup).
 2. Select your microphone as **Input** and a playback destination as **Output**:

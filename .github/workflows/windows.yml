@@ -15,14 +15,20 @@ jobs:
       - run: ctest --preset release --no-tests=error -E '^ui[.]settings$'
       - run: ./scripts/package.ps1
       - run: |
-          $hash = (Get-FileHash build/VSTMic-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  VSTMic-windows-x64.zip" | Set-Content -NoNewline build/VSTMic-windows-x64.zip.sha256
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { '0.0.0-dev' }
+          iscc "/DAppVersion=$ver" scripts/installer.iss
+          foreach ($f in 'VSTMic-windows-x64.zip', 'VSTMic-Setup-x64.exe') {
+            $hash = (Get-FileHash "build/$f" -Algorithm SHA256).Hash.ToLower()
+            "$hash  $f" | Set-Content -NoNewline "build/$f.sha256"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: VSTMic-windows-x64
           path: |
             build/VSTMic-windows-x64.zip
             build/VSTMic-windows-x64.zip.sha256
+            build/VSTMic-Setup-x64.exe
+            build/VSTMic-Setup-x64.exe.sha256
           if-no-files-found: error
 
   publish:
@@ -38,4 +44,4 @@ jobs:
           path: dist
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" dist/VSTMic-windows-x64.zip dist/VSTMic-windows-x64.zip.sha256 --generate-notes
+        run: gh release create "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" dist/VSTMic-Setup-x64.exe dist/VSTMic-Setup-x64.exe.sha256 dist/VSTMic-windows-x64.zip dist/VSTMic-windows-x64.zip.sha256 --generate-notes
