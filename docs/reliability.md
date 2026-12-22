@@ -145,3 +145,16 @@ The failed overnight run recorded a maximum wakeup delay of 74.324 ms, 8 expired
 `tests/integration/soak.hpp` now rebases future 10 ms deadlines on the actual wake when a wakeup is a full period (10 ms) or more late, preserves normal cadence under smaller jitter, records real lateness before rebasing and retains all packets, DSP budgets and failure criteria. `tests/integration/chain.cpp` adds a deterministic simulated-time check covering stall rebasing, the following deadline, normal jitter and late reporting. Production code is unchanged. Live hardware scheduling remains unverified.
 
 All 10 Release tests passed. A repeat with an injected stall recorded one late wakeup at 84.82 ms. Both plugins processed all 300 packets without bypass, fallback or queue loss. The 60-second synthetic preflight processed 6,000 packets with a peak DSP time of 8.69 ms and no deadline misses, fallback, expired frames, queue loss, underruns, drops or invalid samples.
+
+## 2026-12-22 — Eight-hour synthetic soak
+
+Run `20261222-012058-20800` passed from 01:20:59 to 09:21:11 UTC on revision `543c9d0`. Both enabled plugins processed all 2,880,000 packets with zero bypasses. The harness recorded no fallback frames, expired frames, queue losses, underruns, drops or nonfinite samples.
+
+| Timing | Median | p99 | p99.9 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| DSP processing | 2.0 ms | 4.2 ms | 5.8 ms | 16.04 ms |
+| Submission through processing | 2.0 ms | 4.2 ms | 5.9 ms | 16.05 ms |
+
+176 DSP calls exceeded the 10 ms packet period. No input wakeup or DSP queue wait exceeded 10 ms. The longest wakeup delay was 7.45 ms, so the overnight run did not exercise the new stall handling. The injected replay above covers that case. One plugin’s alignment delay remained unconfirmed.
+
+The test used synthetic input and copies of saved plugin snapshots. These timings exclude physical devices and do not establish end-to-end microphone latency or audible continuity.

@@ -37,7 +37,12 @@ Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and m
 
 ## Roadmap
 
-After latency and recovery validation, prioritize diagnostics and observability, everyday controls, development infrastructure, then visual identity and distribution. The selected icon concept B uses two horizontal interlocking orange links with three waveform bars in the center.
+As of 22 December 2026, tray diagnostics, live built-in effect edits and automatic saves are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test and packages an x64 ZIP.
+
+1. **Verify live audio first.** Measure continuity at the receiving endpoint during device reconnection, sleep and resume, plugin recovery and live edits. Compare audible gaps with the tray diagnostics. The cause of the earlier scheduling stall remains unknown.
+2. **Finish everyday usability checks.** Test global shortcut conflicts and plugin relocation. Confirm saved settings survive a restart.
+3. **Verify development and release infrastructure.** Run the WinUI settings test on an interactive desktop and smoke-test the CI ZIP on a clean Windows 11 machine.
+4. **Finish visual identity and distribution.** Check the selected orange interlocking chain icon (concept B) across window, taskbar and tray sizes. Defer installer work until portable deployment is verified.
 
 ## Performance validation
 
