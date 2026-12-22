@@ -1,17 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="452" height="300" viewBox="0 0 452 300" role="img" aria-labelledby="title">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="452" height="300" viewBox="0 0 452 300" role="img" aria-labelledby="title">
   <title id="title">VSTMic — interlocking links and audio waveform</title>
   <rect width="452" height="300" fill="#1e1f23"/>
   <g fill="#ff853a">
-    <path d="M219 50 Q201 44 175 44 H117 C60 44 15 92 15 151 S60 257 117 257 H178
-      C242 257 310 209 310 151 Q310 117 285 95 Q265 92 243 97
-      C266 113 278 128 278 151 C278 185 236 211 197 211 H118
-      C85 211 58 184 58 151 S85 89 118 89 H163 Q189 64 219 50 Z"/>
-    <path d="M239 251 Q257 257 280 257 H334 C391 257 437 209 437 150 S391 43 334 43 H275
-      C212 43 142 96 142 151 Q142 183 164 203 Q189 207 213 203
-      C188 188 173 173 173 151 C173 117 224 87 268 87 L334 88
-      C366 88 393 116 393 150 S366 211 334 211 H295 Q271 238 239 251 Z"/>
-    <rect x="194" y="133" width="14" height="37" rx="7"/>
-    <rect x="219.5" y="116.5" width="14" height="69" rx="7"/>
-    <rect x="245" y="133" width="14" height="37" rx="7"/>
+    <path id="link" d="M213 49 Q195 43 172 43 H117 C60 43 15 91 15 150 S60 257 117 257 H177
+      C241 257 310 209 310 150 Q310 117 286 96 Q263 94 242 98
+      C266 113 278 128 278 150 C278 184 234 211 192 211 H118
+      C85 211 58 184 58 150 S85 89 118 89 H159 Q181 64 213 49 Z"/>
+    <use xlink:href="#link" transform="rotate(180 226 150)"/>
+    <rect x="193" y="131.5" width="14" height="37" rx="7"/>
+    <rect x="219" y="115.5" width="14" height="69" rx="7"/>
+    <rect x="245" y="131.5" width="14" height="37" rx="7"/>
   </g>
 </svg>
