@@ -12,6 +12,8 @@ using namespace Steinberg::Vst;
 // crosses into the processor thread.
 class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFrame>> {
     Snapshot& snapshot;
+    volatile LONG* busy;
+    volatile LONG* activity;
     bool edited = false;
     std::atomic<bool> latencyChanged{false};
     IEditController* controller;
@@ -45,13 +47,27 @@ class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFr
         SetWindowPos(hwnd, nullptr, 0, 0, rect.right-rect.left, rect.bottom-rect.top,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    struct BusyGuard {
+        volatile LONG* flag;
+        volatile LONG* counter;
+        BusyGuard(volatile LONG* f, volatile LONG* c) : flag(f), counter(c) {
+            if (counter) InterlockedIncrement(counter);
+            if (flag) InterlockedExchange(flag, 1);
+        }
+        ~BusyGuard() {
+            if (flag) InterlockedExchange(flag, 0);
+            if (counter) InterlockedIncrement(counter);
+        }
+    };
     void detach() {
         if (!view) return;
+        BusyGuard guard(busy, activity);
         view->removed();
         view->setFrame(nullptr);
         view = nullptr;
     }
     void open() {
+        BusyGuard guard(busy, activity);
         if (!view) {
             view = owned(controller->createView(ViewType::kEditor));
             if (view) {
@@ -73,7 +89,9 @@ class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFr
     }
 public:
     ParameterChangeTransfer changes{4096};
-    Editor(IEditController* ctrl, const std::wstring& title, Snapshot& state) : snapshot(state), controller(ctrl) {
+    Editor(IEditController* ctrl, const std::wstring& title, Snapshot& state,
+           volatile LONG* opening = nullptr, volatile LONG* revision = nullptr)
+        : snapshot(state), busy(opening), activity(revision), controller(ctrl) {
         if (!ctrl) return;
         WNDCLASSW cls{};
         cls.lpfnWndProc = dispatch;

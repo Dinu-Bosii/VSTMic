@@ -24,6 +24,8 @@ class Worker {
     Handle job{CreateJobObjectW(nullptr, nullptr)};
     HANDLE process = nullptr;
     ULONGLONG pendingSince = 0;
+    ULONGLONG editorGraceUntil = 0;
+    LONG lastEditorActivity = 0;
     bool hung = false;
 
 public:
@@ -61,9 +63,17 @@ public:
     bool processBlock(float* data, unsigned frames, DWORD timeout, HANDLE cancel = nullptr) {
         // Never overwrite shared input before its matching reply. A late reply
         // belongs to an already bypassed block and must never reach the cable.
+        LONG activity = InterlockedCompareExchange(&ipc.block->editorActivity, 0, 0);
+        if (activity != lastEditorActivity) {
+            lastEditorActivity = activity;
+            editorGraceUntil = GetTickCount64() + 5000;
+        }
+        const bool editorActive = InterlockedCompareExchange(&ipc.block->editorBusy, 0, 0) != 0 ||
+                                  GetTickCount64() < editorGraceUntil;
         if (pendingSince) {
             if (!wait(0)) {
-                if (GetTickCount64() - pendingSince >= 100 ||
+                const ULONGLONG hangLimit = editorActive ? 5000 : 100;
+                if (GetTickCount64() - pendingSince >= hangLimit ||
                     WaitForSingleObject(process, 0) != WAIT_TIMEOUT) {
                     pendingSince = 0;
                     hung = true;

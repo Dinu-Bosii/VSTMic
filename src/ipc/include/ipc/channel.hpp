@@ -12,6 +12,8 @@ struct Block {
     volatile LONG stateWarning;
     volatile LONG latencyRevision;
     volatile LONG parameterRevision;
+    volatile LONG editorBusy;
+    volatile LONG editorActivity;
 };
 
 struct Channel {

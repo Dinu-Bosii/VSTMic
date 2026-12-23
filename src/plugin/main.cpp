@@ -125,7 +125,8 @@ static void run(Channel& channel, const wchar_t* path, const wchar_t* id) {
                           &channel.block->stateWarning);
         if (!snapshot.restore()) std::cerr << "Plugin rejected saved settings. Original snapshot preserved.\n";
         auto editor = owned(new Editor(provider.getControllerPtr().get(),
-                                       std::filesystem::path(path).stem().wstring() + L"  |  VSTMic", snapshot));
+                                       std::filesystem::path(path).stem().wstring() + L"  |  VSTMic", snapshot,
+                                       &channel.block->editorBusy, &channel.block->editorActivity));
         serve(channel, provider.getComponentPtr().get(), *editor);
         return;
     }
