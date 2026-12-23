@@ -136,8 +136,14 @@
             </Grid>
             <Grid Margin="0,10,0,0">
                 <TextBlock FontFamily="Bahnschrift" Text="SIGNAL CHAIN" FontSize="16" Foreground="#C3C4C9" TextLineBounds="Tight" VerticalAlignment="Center"/>
-                <Button FontFamily="Bahnschrift" x:Name="Add" Content="+  Add effect" HorizontalAlignment="Right"
-                        Background="#FF9148" Foreground="#1B1C1F" Padding="16,8" CornerRadius="7"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button x:Name="ChainMenu" Width="34" Height="34" Padding="0" Background="Transparent" BorderThickness="0"
+                            AutomationProperties.Name="Import or export configuration" ToolTipService.ToolTip="Import or export configuration">
+                        <FontIcon Glyph="&#xE712;" FontSize="17" Foreground="#CCCCCE"/>
+                    </Button>
+                    <Button FontFamily="Bahnschrift" x:Name="Add" Content="+  Add effect"
+                            Background="#FF9148" Foreground="#1B1C1F" Padding="16,8" CornerRadius="7"/>
+                </StackPanel>
             </Grid>
             <StackPanel x:Name="Rows" Spacing="6"/>
         </StackPanel>

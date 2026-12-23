@@ -68,5 +68,54 @@ int main() {
     std::filesystem::remove(path);
     std::filesystem::remove(path.wstring() + L".bak");
     std::filesystem::remove(path.wstring() + L".invalid");
+
+    // Preset export/import round-trip, privacy stripping, and validation.
+    auto stateDir = std::filesystem::temp_directory_path() /
+        (L"vstmic-state-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
+    std::filesystem::create_directories(stateDir);
+    {
+        struct Header { uint32_t version, proc, ctrl; } h{0x32534d56u, 4, 0};
+        const unsigned char payload[4]{1, 2, 3, 4};
+        uint32_t hash = 2166136261u;
+        for (size_t i = 0; i < sizeof h; ++i) hash = (hash ^ reinterpret_cast<const unsigned char*>(&h)[i]) * 16777619u;
+        for (auto b : payload) hash = (hash ^ b) * 16777619u;
+        std::ofstream snap(stateDir / L"dead-beef.bin", std::ios::binary);
+        snap.write(reinterpret_cast<const char*>(&h), sizeof h);
+        snap.write(reinterpret_cast<const char*>(payload), sizeof payload);
+        snap.write(reinterpret_cast<const char*>(&hash), sizeof hash);
+    }
+    auto presetFile = stateDir / L"share.vstmic.json";
+    auto exportSession = parseSettings(R"({
+        "input":"My Personal USB Mic", "output":"My Headphones", "inputGain":-3.5, "outputGain":1.5,
+        "chain":[{"type":"highpass","highPassHz":95},
+                 {"type":"vst3","path":"C:\\Users\\secret\\VST3\\Demo.vst3","id":"dead-beef","enabled":false}]
+    })");
+    exportPreset(presetFile, exportSession, stateDir);
+    {
+        std::ifstream in(presetFile, std::ios::binary);
+        std::string raw(std::istreambuf_iterator<char>{in}, {});
+        if (raw.find("My Personal USB Mic") != std::string::npos ||
+            raw.find("My Headphones") != std::string::npos ||
+            raw.find("secret") != std::string::npos ||
+            raw.find("dead-beef") != std::string::npos) return 20;
+    }
+    auto imported = importPreset(presetFile);
+    if (imported.inputGain != -3.5 || imported.outputGain != 1.5 || imported.stages.size() != 2 ||
+        imported.stages[0].stage.kind != L"highpass" || imported.stages[0].stage.params.highPassHz != 95 ||
+        imported.stages[1].stage.kind != L"vst3" || imported.stages[1].stage.enabled ||
+        imported.stages[1].stage.path != L"Demo.vst3" || imported.stages[1].state.size() != 20 ||
+        imported.stages[1].state[12] != 1 || imported.stages[1].state[15] != 4) return 21;
+    for (auto bad : {
+        R"({"format":"other","version":1,"chain":[]})",
+        R"({"format":"vstmic-preset","version":2,"chain":[]})",
+        R"({"format":"vstmic-preset","version":1,"chain":[{"type":"vst3","plugin":"..\\evil.vst3"}]})",
+        R"({"format":"vstmic-preset","version":1,"chain":[{"type":"vst3","plugin":"C:\\evil.vst3"}]})",
+        R"({"format":"vstmic-preset","version":1,"chain":[{"type":"vst3","plugin":"a.vst3","state":"!!!"}]})",
+        R"({"format":"vstmic-preset","version":1,"chain":[{"type":"vst3","plugin":"a.vst3","state":"AAAA"}]})",
+        R"({"format":"vstmic-preset","version":1,"inputGain":99,"chain":[]})"}) {
+        try { parsePreset(bad); return 22; }
+        catch (const std::runtime_error&) {}
+    }
+    std::filesystem::remove_all(stateDir);
     return 0;
 }

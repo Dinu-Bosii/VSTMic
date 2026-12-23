@@ -27,7 +27,7 @@ struct SettingsView : View {
     std::string serialize() { return vstmic::serializeSettings(draft()); }
 
     std::string savedText;
-    bool recovering = false, usingDefaults = false;
+    bool recovering = false, usingDefaults = false, importing = false;
     std::filesystem::path destination = vstmic::settingsPath();
     ULONGLONG saveAt = 0;
     LONG devicesSeen = 0, appliedGeneration = 0;
@@ -132,6 +132,144 @@ struct SettingsView : View {
             MessageBoxW(nullptr, L"Settings could not be saved. Check folder permissions.", L"VSTMic", MB_ICONWARNING);
     }
 
+    bool exportConfig(const std::filesystem::path& file, const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+        try {
+            rack.readRows();
+            vstmic::Session snapshot;
+            snapshot.inputGain = gainDb(get<Slider>(L"MicGain").Value());
+            snapshot.outputGain = gainDb(get<Slider>(L"CableGain").Value());
+            snapshot.stages = rack.stages;
+            vstmic::exportPreset(file, snapshot, stateDir);
+            notifyError(L"");
+            return true;
+        } catch (...) {
+            notifyError(L"Could not export configuration.");
+            return false;
+        }
+    }
+
+    bool importConfig(const std::filesystem::path& file, const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+        std::vector<std::filesystem::path> written;
+        auto cleanup = [&] {
+            std::error_code ec;
+            for (const auto& p : written) std::filesystem::remove(p, ec);
+        };
+        vstmic::Preset preset;
+        try { preset = vstmic::importPreset(file); }
+        catch (...) {
+            notifyError(L"Invalid configuration file.");
+            return false;
+        }
+        rack.discover();
+        auto resolvePlugin = [&](const std::wstring& filename, bool& found) -> std::wstring {
+            for (const auto& item : rack.catalog) {
+                if (item.kind == L"vst3" &&
+                    !_wcsicmp(std::filesystem::path(item.path).filename().c_str(), filename.c_str())) {
+                    found = true;
+                    return item.path;
+                }
+            }
+            for (const auto& existing : rack.stages) {
+                std::error_code ec;
+                if (existing.kind == L"vst3" && std::filesystem::exists(existing.path, ec) &&
+                    !_wcsicmp(std::filesystem::path(existing.path).filename().c_str(), filename.c_str())) {
+                    found = true;
+                    return existing.path;
+                }
+            }
+            found = false;
+            wchar_t base[32768]{};
+            std::filesystem::path dir = GetEnvironmentVariableW(L"CommonProgramFiles", base, 32768)
+                ? std::filesystem::path(base) / L"VST3"
+                : std::filesystem::path(L"C:\\Program Files\\Common Files\\VST3");
+            return (dir / filename).wstring();
+        };
+
+        const bool willCommit = !engine.preview() && !recovering && routingView.selected();
+        std::vector<vstmic::Stage> nextStages;
+        nextStages.reserve(preset.stages.size());
+        size_t missing = 0;
+        try {
+            for (const auto& item : preset.stages) {
+                vstmic::Stage stage = item.stage;
+                if (stage.kind == L"vst3") {
+                    bool found = false;
+                    stage.path = resolvePlugin(item.stage.path, found);
+                    if (!found) ++missing;
+                    GUID id{};
+                    wchar_t text[40]{};
+                    check_hresult(CoCreateGuid(&id));
+                    StringFromGUID2(id, text, 40);
+                    stage.id.assign(text + 1, 36);
+                    if (willCommit && !item.state.empty()) {
+                        std::filesystem::create_directories(stateDir);
+                        auto snap = stateDir / (stage.id + L".bin");
+                        std::ofstream out(snap, std::ios::binary | std::ios::trunc);
+                        out.write(reinterpret_cast<const char*>(item.state.data()),
+                                  static_cast<std::streamsize>(item.state.size()));
+                        out.close();
+                        if (!out) throw std::runtime_error("Cannot write plugin snapshot");
+                        written.push_back(snap);
+                    }
+                }
+                nextStages.push_back(std::move(stage));
+            }
+        } catch (...) {
+            cleanup();
+            notifyError(L"Could not import plugin state.");
+            return false;
+        }
+
+        try { rack.readRows(); } catch (...) {}
+        auto prevStages = rack.stages;
+        auto prevLive = rack.liveIndex;
+        auto prevIn = get<Slider>(L"MicGain").Value();
+        auto prevOut = get<Slider>(L"CableGain").Value();
+        auto restore = [&] {
+            cleanup();
+            importing = true;
+            rack.stages = std::move(prevStages);
+            rack.liveIndex = std::move(prevLive);
+            get<Slider>(L"MicGain").Value(prevIn);
+            get<Slider>(L"CableGain").Value(prevOut);
+            rack.rebuild();
+            importing = false;
+            saveFailed = false;
+            needsCheck = true;
+            updateSave();
+        };
+
+        importing = true;
+        try {
+            rack.stages = std::move(nextStages);
+            rack.liveIndex.assign(rack.stages.size(), vstmic::EngineClient::slots);
+            get<Slider>(L"MicGain").Value(preset.inputGain);
+            get<Slider>(L"CableGain").Value(preset.outputGain);
+            rack.rebuild();
+        } catch (...) {
+            restore();
+            notifyError(L"Import failed · previous settings restored");
+            return false;
+        }
+        importing = false;
+
+        if (willCommit) {
+            if (!commit(destination)) {
+                restore();
+                notifyError(L"Import failed · previous settings restored");
+                return false;
+            }
+            engine.setGain(Gain::input, preset.inputGain);
+            engine.setGain(Gain::output, preset.outputGain);
+        }
+        if (missing) {
+            auto msg = L"Imported · " + std::to_wstring(missing) +
+                       (missing == 1 ? L" plugin missing" : L" plugins missing");
+            notifyError(msg.c_str());
+        } else notifyError(L"");
+        return true;
+    }
+
     void bind() {
         vstmic::Session s;
         try { s = vstmic::reviewSettings(vstmic::settingsPath(), recovering); }
@@ -156,7 +294,7 @@ struct SettingsView : View {
             });
             slider.ValueChanged([this, side](auto const& sender, auto&&) {
                 needsCheck = true;
-                if (!recovering) engine.setGain(side, sender.template as<Slider>().Value());
+                if (!recovering && !importing) engine.setGain(side, sender.template as<Slider>().Value());
             });
         };
         bindGain(L"MicGain", s.inputGain, Gain::input);
@@ -178,6 +316,36 @@ struct SettingsView : View {
             } catch (...) { notifyError(L"Could not refresh devices."); }
         });
         get<Button>(L"Add").Click([this](auto&&, auto&&) { rack.showPicker(); });
+        {
+            MenuFlyout chainMenu;
+            MenuFlyoutItem importItem, exportItem;
+            importItem.Text(L"Import config…");
+            exportItem.Text(L"Export config…");
+            importItem.Click([this](auto&&, auto&&) {
+                wchar_t file[32768]{};
+                OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
+                dialog.hwndOwner = GetActiveWindow();
+                dialog.lpstrFile = file;
+                dialog.nMaxFile = 32768;
+                dialog.lpstrFilter = L"VSTMic config (*.vstmic.json)\0*.vstmic.json\0JSON files (*.json)\0*.json\0\0";
+                dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+                if (GetOpenFileNameW(&dialog)) importConfig(file);
+            });
+            exportItem.Click([this](auto&&, auto&&) {
+                wchar_t file[32768]{L"VSTMic.vstmic.json"};
+                OPENFILENAMEW dialog{sizeof(OPENFILENAMEW)};
+                dialog.hwndOwner = GetActiveWindow();
+                dialog.lpstrFile = file;
+                dialog.nMaxFile = 32768;
+                dialog.lpstrFilter = L"VSTMic config (*.vstmic.json)\0*.vstmic.json\0JSON files (*.json)\0*.json\0\0";
+                dialog.lpstrDefExt = L"json";
+                dialog.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+                if (GetSaveFileNameW(&dialog)) exportConfig(file);
+            });
+            chainMenu.Items().Append(importItem);
+            chainMenu.Items().Append(exportItem);
+            get<Button>(L"ChainMenu").Flyout(chainMenu);
+        }
         get<Button>(L"Apply").Click([this](auto&&, auto&&) { commit(destination); });
         using Primitives::ToggleButton;
         get<ToggleButton>(L"Mute").Click([this](auto&&, auto&&) { engine.toggleMute(); });

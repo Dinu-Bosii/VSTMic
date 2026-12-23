@@ -157,4 +157,202 @@ void saveSettings(const std::filesystem::path& path, const std::string& text) {
     if (!MoveFileExW(temp.c_str(), path.c_str(), flags))
         throw std::runtime_error("Cannot replace settings");
 }
+
+std::filesystem::path pluginStateDir() {
+    return settingsPath().parent_path() / L"PluginState";
+}
+
+namespace {
+constexpr uint32_t snapshotLegacy = 0x31534d56, snapshotCurrent = 0x32534d56;
+constexpr uint32_t snapshotPartLimit = 64 * 1024 * 1024;
+constexpr size_t presetStateLimit = size_t(snapshotPartLimit) * 2 + 16;
+constexpr uintmax_t presetFileLimit = 256 * 1024 * 1024;
+
+uint32_t fnv1a(uint32_t hash, const void* data, size_t length) {
+    auto bytes = static_cast<const unsigned char*>(data);
+    for (size_t i = 0; i < length; ++i) hash = (hash ^ bytes[i]) * 16777619u;
+    return hash;
+}
+
+void validateSnapshot(const std::vector<unsigned char>& bytes) {
+    struct Header { uint32_t version, processorBytes, controllerBytes; };
+    if (bytes.size() < sizeof(Header)) throw std::runtime_error("Invalid plugin snapshot");
+    Header h{};
+    std::memcpy(&h, bytes.data(), sizeof h);
+    if ((h.version != snapshotLegacy && h.version != snapshotCurrent) ||
+        h.processorBytes > snapshotPartLimit || h.controllerBytes > snapshotPartLimit)
+        throw std::runtime_error("Invalid plugin snapshot header");
+    size_t payload = size_t(h.processorBytes) + size_t(h.controllerBytes);
+    size_t expectedSize = sizeof(Header) + payload + (h.version == snapshotCurrent ? sizeof(uint32_t) : 0);
+    if (!payload || bytes.size() != expectedSize) throw std::runtime_error("Invalid plugin snapshot length");
+    if (h.version == snapshotCurrent) {
+        uint32_t stored{};
+        std::memcpy(&stored, bytes.data() + sizeof(Header) + payload, sizeof stored);
+        if (fnv1a(2166136261u, bytes.data(), sizeof(Header) + payload) != stored)
+            throw std::runtime_error("Plugin snapshot checksum mismatch");
+    }
+}
+
+std::string encodeBase64(const std::vector<unsigned char>& bytes) {
+    static constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((bytes.size() + 2) / 3) * 4);
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        unsigned v = unsigned(bytes[i]) << 16;
+        if (i + 1 < bytes.size()) v |= unsigned(bytes[i + 1]) << 8;
+        if (i + 2 < bytes.size()) v |= unsigned(bytes[i + 2]);
+        out.push_back(table[(v >> 18) & 63]);
+        out.push_back(table[(v >> 12) & 63]);
+        out.push_back(i + 1 < bytes.size() ? table[(v >> 6) & 63] : '=');
+        out.push_back(i + 2 < bytes.size() ? table[v & 63] : '=');
+    }
+    return out;
+}
+
+std::vector<unsigned char> decodeBase64(std::string_view text) {
+    if (text.size() % 4 != 0) throw std::runtime_error("Invalid base64 length");
+    if ((text.size() / 4) * 3 > presetStateLimit + 2) throw std::runtime_error("Plugin state too large");
+    auto value = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
+    };
+    std::vector<unsigned char> out;
+    out.reserve((text.size() / 4) * 3);
+    for (size_t i = 0; i < text.size(); i += 4) {
+        int a = value(text[i]), b = value(text[i + 1]);
+        bool pad2 = text[i + 2] == '=', pad3 = text[i + 3] == '=';
+        if (a < 0 || b < 0 || (pad2 && !pad3)) throw std::runtime_error("Invalid base64");
+        if ((pad2 || pad3) && i + 4 != text.size()) throw std::runtime_error("Invalid base64 padding");
+        int c = pad2 ? 0 : value(text[i + 2]);
+        int d = pad3 ? 0 : value(text[i + 3]);
+        if (c < 0 || d < 0) throw std::runtime_error("Invalid base64");
+        unsigned v = (unsigned(a) << 18) | (unsigned(b) << 12) | (unsigned(c) << 6) | unsigned(d);
+        out.push_back(static_cast<unsigned char>((v >> 16) & 0xFF));
+        if (!pad2) out.push_back(static_cast<unsigned char>((v >> 8) & 0xFF));
+        if (!pad3) out.push_back(static_cast<unsigned char>(v & 0xFF));
+        if (out.size() > presetStateLimit) throw std::runtime_error("Plugin state too large");
+    }
+    return out;
+}
+}
+
+std::string serializePreset(const Session& s, const std::filesystem::path& stateDir) {
+    using namespace winrt::Windows::Data::Json;
+    auto gainDb = [](double db) { return db == 0 ? 0.0 : db; };
+    JsonObject obj;
+    obj.SetNamedValue(L"format", JsonValue::CreateStringValue(L"vstmic-preset"));
+    obj.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
+    obj.SetNamedValue(L"inputGain", JsonValue::CreateNumberValue(gainDb(s.inputGain)));
+    obj.SetNamedValue(L"outputGain", JsonValue::CreateNumberValue(gainDb(s.outputGain)));
+    JsonArray array;
+    for (const auto& stage : s.stages) {
+        JsonObject entry;
+        entry.SetNamedValue(L"type", JsonValue::CreateStringValue(stage.kind));
+        entry.SetNamedValue(L"enabled", JsonValue::CreateBooleanValue(stage.enabled));
+        if (stage.kind == L"vst3") {
+            auto plugin = std::filesystem::path(stage.path).filename().wstring();
+            entry.SetNamedValue(L"plugin", JsonValue::CreateStringValue(plugin));
+            if (!stage.id.empty() && !stateDir.empty()) {
+                auto snap = stateDir / (stage.id + L".bin");
+                std::error_code ec;
+                if (std::filesystem::exists(snap, ec)) {
+                    auto sz = std::filesystem::file_size(snap, ec);
+                    if (ec || sz == 0 || sz > presetStateLimit)
+                        throw std::runtime_error("Cannot read plugin snapshot");
+                    std::ifstream in(snap, std::ios::binary);
+                    std::vector<unsigned char> bytes(static_cast<size_t>(sz));
+                    if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(sz)))
+                        throw std::runtime_error("Cannot read plugin snapshot");
+                    validateSnapshot(bytes);
+                    entry.SetNamedValue(L"state", JsonValue::CreateStringValue(winrt::to_hstring(encodeBase64(bytes))));
+                }
+            }
+        } else {
+            for (const auto& field : fields) {
+                if (field.kind == stage.kind)
+                    entry.SetNamedValue(field.key, JsonValue::CreateNumberValue(stage.params.*field.value));
+            }
+        }
+        array.Append(entry);
+    }
+    obj.SetNamedValue(L"chain", array);
+    auto text = winrt::to_string(obj.Stringify());
+    parsePreset(text);
+    return text;
+}
+
+Preset parsePreset(std::string_view text) {
+    Preset preset;
+    try {
+        auto obj = json::JsonObject::Parse(winrt::to_hstring(text));
+        if (obj.GetNamedString(L"format") != L"vstmic-preset" || obj.GetNamedNumber(L"version") != 1)
+            throw std::runtime_error("Unsupported preset format");
+        if (obj.HasKey(L"inputGain")) preset.inputGain = obj.GetNamedNumber(L"inputGain");
+        if (obj.HasKey(L"outputGain")) preset.outputGain = obj.GetNamedNumber(L"outputGain");
+        for (auto db : {preset.inputGain, preset.outputGain})
+            if (!(db >= -60 && db <= 18)) throw std::runtime_error("Invalid gain");
+        auto chain = obj.GetNamedArray(L"chain");
+        if (chain.Size() > 256) throw std::runtime_error("Too many stages in preset");
+        for (auto value : chain) {
+            auto entry = value.GetObject();
+            PresetStage item;
+            item.stage.kind = std::wstring(entry.GetNamedString(L"type"));
+            item.stage.enabled = entry.GetNamedBoolean(L"enabled", true);
+            if (item.stage.kind == L"vst3") {
+                auto plugin = std::wstring(entry.GetNamedString(L"plugin"));
+                std::filesystem::path file(plugin);
+                if (plugin.empty() || file.filename().wstring() != plugin ||
+                    _wcsicmp(file.extension().c_str(), L".vst3") ||
+                    plugin.find_first_of(L"\"/\\:") != std::wstring::npos)
+                    throw std::runtime_error("Invalid VST3 plugin name");
+                item.stage.path = std::move(plugin);
+                if (entry.HasKey(L"state")) {
+                    auto encoded = winrt::to_string(entry.GetNamedString(L"state"));
+                    item.state = decodeBase64(encoded);
+                    validateSnapshot(item.state);
+                }
+            } else if (item.stage.kind == L"highpass" || item.stage.kind == L"shelf" || item.stage.kind == L"compressor")
+                readParams(entry, item.stage.params);
+            else throw std::runtime_error("Unknown effect");
+            preset.stages.push_back(std::move(item));
+        }
+    } catch (const winrt::hresult_error&) {
+        throw std::runtime_error("Invalid JSON or field type in preset");
+    }
+    return preset;
+}
+
+void exportPreset(const std::filesystem::path& file, const Session& session, const std::filesystem::path& stateDir) {
+    auto text = serializePreset(session, stateDir);
+    auto temp = file.wstring() + L".tmp";
+    std::error_code ec;
+    try {
+        std::ofstream out(std::filesystem::path(temp), std::ios::binary | std::ios::trunc);
+        out << text << '\n';
+        out.close();
+        if (!out) throw std::runtime_error("Cannot write preset");
+        constexpr DWORD flags = MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH;
+        if (!MoveFileExW(temp.c_str(), file.c_str(), flags))
+            throw std::runtime_error("Cannot replace preset");
+    } catch (...) {
+        std::filesystem::remove(temp, ec);
+        throw;
+    }
+}
+
+Preset importPreset(const std::filesystem::path& file) {
+    std::error_code ec;
+    auto sz = std::filesystem::file_size(file, ec);
+    if (ec || sz == 0 || sz > presetFileLimit) throw std::runtime_error("Invalid preset file size");
+    std::ifstream in(file, std::ios::binary);
+    if (!in) throw std::runtime_error("Cannot open preset");
+    std::string text(static_cast<size_t>(sz), '\0');
+    if (!in.read(text.data(), static_cast<std::streamsize>(sz))) throw std::runtime_error("Cannot read preset");
+    if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);
+    return parsePreset(text);
+}
 }
