@@ -141,7 +141,7 @@
                             AutomationProperties.Name="Import or export configuration" ToolTipService.ToolTip="Import or export configuration">
                         <FontIcon Glyph="&#xE712;" FontSize="17" Foreground="#CCCCCE"/>
                     </Button>
-                    <Button FontFamily="Bahnschrift" x:Name="Add" Content="+  Add effect"
+                    <Button FontFamily="Bahnschrift" x:Name="Add" Content="+  Add Plugin"
                             Background="#FF9148" Foreground="#1B1C1F" Padding="16,8" CornerRadius="7"/>
                 </StackPanel>
             </Grid>

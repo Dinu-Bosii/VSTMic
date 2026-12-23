@@ -334,7 +334,7 @@ struct Rack {
                 });
             }
             menu.Items().Append(MenuFlyoutSeparator());
-            addItem(L"Remove effect").Click([this, i](auto&&, auto&&) { relocate(i, stages.size()); });
+            addItem(L"Remove").Click([this, i](auto&&, auto&&) { relocate(i, stages.size()); });
             row.FindName(L"More").as<Button>().Flyout(menu);
             list.Children().Append(row);
         }
