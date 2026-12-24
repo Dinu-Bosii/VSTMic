@@ -168,3 +168,31 @@ Hardware checks ran on Windows 11 with a physical USB microphone, headphones out
 - **Interactive live audio** — Live built-in effect edits, microphone disconnect/reconnect, and Windows sleep/resume all recovered audio automatically.
 - **Live plugin worker crash** — Terminating Plugin A's worker process while streaming kept the microphone and Plugin B running with `0` dry fallback frames, `0` queue rejections, `0` late DSP frames and `0` output underruns across `9,412` captured blocks (`1` worker failure, `1,045` offline blocks during reload, automatic recovery with `1,694` frames re-measured).
 - **UI fix** — Fixed VST3 rows showing `Loading` while waiting on a disconnected microphone; `Loading` now appears only when the engine is actively starting or restarting. All 10 Release CTest checks passed.
+
+## 2026-12-24 — Performance benchmark baseline
+
+Reproducible baseline collected via `pwsh -NoProfile -File .\scripts\benchmark.ps1` on Windows 11 (12 logical processors, Release revision `0a81bb7`).
+
+### DSP processing & WASAPI cable latency
+
+- **Built-in defaults only (HPF + high shelf + compressor, 30 s, 3,000 packets):** DSP `p50/p95/p99/p99.9 = 0.1 / 0.1 / 0.1 / 0.1 ms` (max `0.10 ms`); submit-to-processed `0.1 / 0.1 / 0.1 / 0.3 ms` (max `0.67 ms`); `0` fallback, `0` expired, `0` queue loss, `0` underruns, `0` drops.
+- **Saved chain with Plugin A and Plugin B (fresh workers, default plugin state, 30 s, 3,000 packets):** DSP `p50/p95/p99/p99.9 = 2.4 / 3.5 / 4.2 / 5.3 ms` (max `15.73 ms`, 1 packet > 10 ms); submit-to-processed `2.4 / 3.5 / 4.2 / 5.4 ms` (max `15.83 ms`); `0` plugin bypasses, `0` fallback, `0` underruns.
+- **Raw WASAPI VB-Audio Virtual Cable round-trip (`cable_test.exe --latency`, n = 4):** median `124.84 ms` (range `115.48–125.77 ms`), `1,056`-frame (`22 ms`) capture and render buffers.
+
+### Live process-tree CPU and memory (16 s warmup, 15 s steady-state sample, 1 s cadence)
+
+| Mode | Process | Median CPU (% of machine) | Max CPU (%) | Median Private (MiB) | Median Working Set (MiB) | Handles | Threads |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tray-only (`--background`) | `VSTMic.exe` | 0.00 | 0.00 | 2.07 | 13.81 | 192 | 6 |
+| Tray-only (`--background`) | `VSTMic.Engine.exe` | 0.00 | 0.26 | 3.01 | 12.98 | 219 | 8 |
+| Tray-only (`--background`) | `VSTMic.Plugin.exe` (Plugin A) | 1.42 | 1.66 | 86.64 | 95.40 | 185 | 6 |
+| Tray-only (`--background`) | `VSTMic.Plugin.exe` (Plugin B) | 0.77 | 1.02 | 2.64 | 16.81 | 154 | 3 |
+| **Tray-only total** | **4 processes** | **2.18** | **2.44** | **94.36** | **138.99** | **750** | **23** |
+| UI visible | `VSTMic.exe` | 0.00 | 0.00 | 2.05 | 13.81 | 193 | 6 |
+| UI visible | `VSTMic.Engine.exe` | 0.13 | 0.13 | 3.00 | 12.98 | 219 | 8 |
+| UI visible | `VSTMic.Plugin.exe` (Plugin A) | 1.28 | 1.41 | 86.27 | 95.04 | 185 | 6 |
+| UI visible | `VSTMic.Plugin.exe` (Plugin B) | 0.77 | 1.16 | 2.64 | 16.81 | 154 | 3 |
+| UI visible | `VSTMic.UI.exe` | 0.64 | 0.88 | 92.93 | 106.76 | 1004 | 55 |
+| **UI visible total** | **5 processes** | **2.70** | **3.34** | **186.90** | **245.39** | **1755** | **78** |
+
+**Limiter & notes:** In tray-only mode, VSTMic host overhead (`VSTMic.exe` + `VSTMic.Engine.exe`) is under `0.15%` CPU and `5.1 MiB` private memory; over 94% of memory and CPU belongs to the third-party neural plugins. Opening the WinUI 3 settings window adds ~`0.6%` CPU and ~`93 MiB` private memory (released when running tray-only). Single-run baseline on one machine; multi-hour hardware memory-leak stability remains in the optional extended hardware soak.

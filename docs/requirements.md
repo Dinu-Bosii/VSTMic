@@ -37,15 +37,14 @@ Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and m
 
 ## Roadmap (v1.0 scope)
 
-As of 23 December 2026, tray diagnostics, live built-in effect edits, automatic saves, configuration import/export, UI alignment refinements, the symmetric interlocking chain icon/header, and the Inno Setup installer are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak) and [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally), and publishes both `VSTMic-Setup-x64.exe` and `VSTMic-windows-x64.zip` with SHA-256 checksums.
+As of 24 December 2026, tray diagnostics, live built-in effect edits, automatic saves, configuration import/export, UI alignment refinements, the symmetric interlocking chain icon/header, and the Inno Setup installer are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak), [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification), and [performance benchmark baseline](reliability.md#2026-12-24--performance-benchmark-baseline) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally), and publishes both `VSTMic-Setup-x64.exe` and `VSTMic-windows-x64.zip` with SHA-256 checksums.
 
 Planned implementation order for v1.0:
 
-1. **Performance benchmarking.** Establish reproducible baseline measurements for latency, CPU, and memory across the supervisor, UI, engine, and plugin workers.
-2. **Reset defaults per effect instance.** Add a per-row reset-to-defaults action for built-in effects and VST3 plugins (defined for VST3 as a freshly initialized instance's state). Preserve chain position, enabled state, and instance identity so duplicate plugins reset independently.
-3. **Live latency, CPU, and memory readout.** Toggle the status bar area currently showing `WASAPI / 48 kHz / Stereo` by clicking it. Distinguish estimated processing latency from measured end-to-end latency, aggregate CPU and memory across supervisor, UI, engine, and plugin workers, and sample at a low frequency off the audio thread.
-4. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
-5. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
+1. **Reset defaults per effect instance.** Add a per-row reset-to-defaults action for built-in effects and VST3 plugins (defined for VST3 as a freshly initialized instance's state). Preserve chain position, enabled state, and instance identity so duplicate plugins reset independently.
+2. **Live latency, CPU, and memory readout.** Toggle the status bar area currently showing `WASAPI / 48 kHz / Stereo` by clicking it. Distinguish estimated processing latency from measured end-to-end latency, aggregate CPU and memory across supervisor, UI, engine, and plugin workers, and sample at a low frequency off the audio thread.
+3. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
+4. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
 
 ## Performance validation
 

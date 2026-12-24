@@ -84,6 +84,13 @@ The probe runs the chain for five seconds and sends silence to the saved output.
 The optional cable check specifically requires VB-Audio Virtual Cable with its standard device names. Skip it for other setups. Close calls using CABLE Output first. The following test sends a quiet one-second 997 Hz tone to CABLE Input and measures it on CABLE Output.
 
     & "$bin\cable_test.exe"
+    & "$bin\cable_test.exe" --latency
+
+Pass `--latency` to measure raw WASAPI shared-mode round-trip latency across five pulse trials.
+
+## Reproducible performance benchmark
+
+Run `pwsh -NoProfile -File .\scripts\benchmark.ps1` to measure built-in and saved-chain DSP timing in isolated temporary copies. Add `-IncludeCable` for WASAPI cable latency and `-SampleLive` (optionally with `-SkipSoak -WarmupSeconds 16 -LiveSeconds 15`) while `VSTMic.exe` is running to measure median/max CPU, private memory, working set, handles, and threads across `VSTMic.exe`, `VSTMic.UI.exe`, `VSTMic.Engine.exe`, and each `VSTMic.Plugin.exe`.
 
 For continuous console routing use --chain instead of --probe. For unprocessed audio use --route. Both transmit live mic audio to the selected output until Ctrl+C.
 
