@@ -17,27 +17,29 @@ private:
 
     std::optional<unsigned> estimate(unsigned start) const {
         double energy = 0;
-        for (unsigned i = start; i < start + window; ++i) energy += output[i]*output[i];
+        for (unsigned i = start; i < start + window; ++i) energy += double(output[i]) * output[i];
         if (energy < 1e-6) return {};
+        std::array<double, limit + 2 * window + 1> prefix{};
+        for (unsigned i = 0; i < start + window; ++i)
+            prefix[i + 1] = prefix[i] + double(input[i]) * input[i];
         double best = 0;
-        std::array<float, limit+1> scores{};
+        std::array<float, limit + 1> scores{};
         unsigned delay = 0;
+        const float* y = output.data() + start;
         for (unsigned lag = 0; lag <= limit; ++lag) {
-            double dot = 0, power = 0;
-            for (unsigned i = start; i < start + window; ++i) {
-                double x = input[i-lag];
-                dot += x*output[i];
-                power += x*x;
-            }
+            const double power = prefix[start + window - lag] - prefix[start - lag];
             if (power < 1e-6) continue;
-            const double score = std::abs(dot) / std::sqrt(power*energy);
+            const float* x = input.data() + (start - lag);
+            float dot = 0;
+            for (unsigned i = 0; i < window; ++i) dot += x[i] * y[i];
+            const double score = std::abs(double(dot)) / std::sqrt(power * energy);
             scores[lag] = float(score);
             if (score > best) { best = score; delay = lag; }
         }
         // Reject multiple equally plausible lags (tones or constant output).
         if (best < 0.4) return {};
         for (unsigned lag = 0; lag <= limit; ++lag)
-            if (std::abs(int(delay)-int(lag)) > 8 && scores[lag] > best - 0.03) return {};
+            if (std::abs(int(delay) - int(lag)) > 8 && scores[lag] > best - 0.03) return {};
         return delay;
     }
 

@@ -133,7 +133,7 @@ class Effect {
     std::optional<unsigned> measured;
     bool awaiting = false, calibrated = false, newWorker = false;
     unsigned parameterRevision = 0, revision = 0, generation = 0, observedGeneration = 0;
-    unsigned cooldown = 0, delay = 0, previousReport = 0;
+    unsigned cooldown = 0, retryDelay = 48000, delay = 0, previousReport = 0;
     std::jthread manager;
 
     bool waitForFailure() {
@@ -239,6 +239,7 @@ public:
             alignment->refill();
             calibrated = false;
             cooldown = 0;
+            retryDelay = 48000;
             if (!awaiting) probe->reset();
         }
         // Some effects change lookahead without notifying the host. Keep
@@ -248,6 +249,7 @@ public:
             ++generation;
             calibrated = false;
             cooldown = 4800;
+            retryDelay = 48000;
             if (!awaiting) probe->reset();
         }
         if (awaiting && !measuring.load()) {
@@ -264,7 +266,8 @@ public:
                 awaiting = true;
                 observedGeneration = generation;
                 measuring.store(true);
-                cooldown = 48000;
+                cooldown = retryDelay;
+                retryDelay = std::min(retryDelay * 2, 720000u);
                 SetEvent(observation.value);
             }
         }

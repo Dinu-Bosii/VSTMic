@@ -10,6 +10,10 @@ class Gain {
 public:
     void apply(float* stereo, unsigned frames, int tenths) {
         if (!frames) return;
+        if (tenths == 0 && current == 1.f) {
+            previous = 0;
+            return;
+        }
         float target = previous == tenths ? current :
             std::pow(10.f, float(std::clamp(tenths, -600, 180)) / 200.f);
         previous = tenths;
