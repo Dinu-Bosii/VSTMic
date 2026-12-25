@@ -18,6 +18,8 @@ struct StageMeter {
     ULONGLONG until = 0;
     int lit = 0;
     LONG lastDb = -96;
+    std::wstring lastReason;
+    bool reasonSet = false;
 
     // The first 12 segments cover 5 dB each. Above -36 dBFS each segment covers 1 dB.
     static constexpr int boundary(LONG db) {
@@ -103,8 +105,13 @@ struct StageMeter {
             status.Text(db <= -96 ? L"Silent" : std::to_wstring(db) + L" dB");
             status.Foreground(db >= 0 ? peak : normal);
         } else {
-            status.Text(reason ? reason : L"");
-            track.Visibility(reason ? Visibility::Collapsed : Visibility::Visible);
+            const wchar_t* text = reason ? reason : L"";
+            if (!reasonSet || lastReason != text) {
+                lastReason = text;
+                reasonSet = true;
+                status.Text(text);
+                track.Visibility(reason ? Visibility::Collapsed : Visibility::Visible);
+            }
             if (db == lastDb) return;
         }
         lastDb = db;

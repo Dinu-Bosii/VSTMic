@@ -56,6 +56,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     Window window{nullptr};
     SettingsView view{restartAudio};
     DispatcherTimer timer{nullptr};
+    bool hidden = false;
 
     auto GetXamlType(winrt::Windows::UI::Xaml::Interop::TypeName const& t) { return provider.GetXamlType(t); }
     auto GetXamlType(hstring const& t) { return provider.GetXamlType(t); }
@@ -91,12 +92,40 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
 #else
             view.bind();
 #endif
+            window.Activated([this, h](auto&&, auto&&) {
+                if (!testing && hidden && IsWindowVisible(h) && !IsIconic(h)) {
+                    hidden = false;
+                    timer.Interval(std::chrono::milliseconds(80));
+                    view.refresh();
+                }
+            });
             timer = DispatcherTimer();
             timer.Interval(std::chrono::milliseconds(80));
-            timer.Tick([this](auto&&, auto&&) {
+            timer.Tick([this, h](auto&&, auto&&) {
                 try {
+                    if (!testing && !sameTray()) {
+                        timer.Stop();
+                        window.Close();
+                        return;
+                    }
+                    if (!testing && (!IsWindowVisible(h) || IsIconic(h))) {
+                        if (view.saveAt) {
+                            view.saveIfDue(GetTickCount64());
+                            return;
+                        }
+                        if (!hidden) {
+                            hidden = true;
+                            timer.Interval(std::chrono::seconds(2));
+                            SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
+                        }
+                        return;
+                    }
+                    if (hidden) {
+                        hidden = false;
+                        timer.Interval(std::chrono::milliseconds(80));
+                    }
                     view.refresh();
-                    if (testing || !sameTray()) {
+                    if (testing) {
                         timer.Stop();
                         window.Close();
                     }

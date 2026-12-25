@@ -28,8 +28,9 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
     auto process = [&](auto& packet, unsigned frames, auto submitted) { return chain.process(packet.data(), frames, submitted); };
     std::jthread dsp([&](std::stop_token stop) {
         AudioPriority dspPriority;
+        std::stop_callback wakeOnStop(stop, [&] { SetEvent(work.handle); });
         while (!stop.stop_requested()) {
-            if (!audio->processOne(process)) WaitForSingleObject(work.handle, 50);
+            if (!audio->processOne(process)) WaitForSingleObject(work.handle, INFINITE);
         }
     });
     check(input.client->Start());

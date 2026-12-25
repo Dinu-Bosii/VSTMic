@@ -28,6 +28,8 @@ struct SettingsView : View {
 
     std::string savedText;
     bool recovering = false, usingDefaults = false, importing = false;
+    bool lastMuted = false, lastBypassed = false, controlsSynced = false;
+    std::wstring lastStatusText;
     std::filesystem::path destination = vstmic::settingsPath();
     ULONGLONG saveAt = 0;
     LONG devicesSeen = 0, appliedGeneration = 0;
@@ -285,20 +287,25 @@ struct SettingsView : View {
         rack.syncRows();
         inputMeter.emplace(get<Grid>(L"MicMeter"), get<TextBlock>(L"MicLevel"));
         outputMeter.emplace(get<Grid>(L"CableMeter"), get<TextBlock>(L"CableLevel"));
-        auto bindGain = [&](const wchar_t* name, double saved, Gain side) {
+        auto bindGain = [&](const wchar_t* name, const wchar_t* label, double saved, Gain side) {
             auto slider = get<Slider>(name);
             slider.Value(recovering ? saved : engine.gain(side, saved));
             slider.DoubleTapped([](auto const& sender, Input::DoubleTappedRoutedEventArgs const& args) {
                 sender.template as<Slider>().Value(0);
                 args.Handled(true);
             });
-            slider.ValueChanged([this, side](auto const& sender, auto&&) {
+            slider.ValueChanged([this, name, label, side](auto const& sender, auto&&) {
                 needsCheck = true;
                 if (!recovering && !importing) engine.setGain(side, sender.template as<Slider>().Value());
+                updateGainLabel(name, label);
             });
+            slider.SizeChanged([this, name, label](auto&&, auto&&) {
+                updateGainLabel(name, label);
+            });
+            updateGainLabel(name, label);
         };
-        bindGain(L"MicGain", s.inputGain, Gain::input);
-        bindGain(L"CableGain", s.outputGain, Gain::output);
+        bindGain(L"MicGain", L"MicGainText", s.inputGain, Gain::input);
+        bindGain(L"CableGain", L"CableGainText", s.outputGain, Gain::output);
         routingView.devices(s.input, s.output);
         rack.discover();
         rack.rebuild();
@@ -352,6 +359,17 @@ struct SettingsView : View {
         get<ToggleButton>(L"Bypass").Click([this](auto&&, auto&&) { engine.toggleBypass(); });
         refresh();
     }
+    void updateGainLabel(const wchar_t* slider, const wchar_t* label) {
+        wchar_t text[32]{};
+        auto control = get<Slider>(slider);
+        auto value = get<TextBlock>(label);
+        swprintf_s(text, L"%+.1f dB", gainDb(control.Value()));
+        value.Text(text);
+        double fraction = (control.Value() - control.Minimum()) / (control.Maximum() - control.Minimum());
+        double left = 10 + fraction * (control.ActualWidth() - 20) - value.Width() / 2;
+        value.Margin({std::clamp(left, 0., std::max(0., control.ActualWidth() - value.Width())), 0, 0, 0});
+    }
+
     void refresh() {
         rack.track(true);
         if (retiring && engine.active() && engine.generation() != *retiring) {
@@ -368,20 +386,17 @@ struct SettingsView : View {
         updateSave();
         saveIfDue(GetTickCount64());
         using Primitives::ToggleButton;
-        get<ToggleButton>(L"Mute").IsChecked(engine.muted());
-        get<ToggleButton>(L"Bypass").IsChecked(engine.bypassed());
-        auto gainText = [&](const wchar_t* slider, const wchar_t* label) {
-            wchar_t text[32]{};
-            auto control = get<Slider>(slider);
-            auto value = get<TextBlock>(label);
-            swprintf_s(text, L"%+.1f dB", gainDb(control.Value()));
-            value.Text(text);
-            double fraction = (control.Value() - control.Minimum()) / (control.Maximum() - control.Minimum());
-            double left = 10 + fraction * (control.ActualWidth() - 20) - value.Width() / 2;
-            value.Margin({std::clamp(left, 0., std::max(0., control.ActualWidth() - value.Width())), 0, 0, 0});
-        };
-        gainText(L"MicGain", L"MicGainText");
-        gainText(L"CableGain", L"CableGainText");
+        bool muted = engine.muted();
+        if (!controlsSynced || muted != lastMuted) {
+            lastMuted = muted;
+            get<ToggleButton>(L"Mute").IsChecked(muted);
+        }
+        bool bypassed = engine.bypassed();
+        if (!controlsSynced || bypassed != lastBypassed) {
+            lastBypassed = bypassed;
+            get<ToggleButton>(L"Bypass").IsChecked(bypassed);
+        }
+        controlsSynced = true;
         inputMeter->update(engine.inputDb(), nullptr);
         outputMeter->update(engine.outputDb(), nullptr);
         rack.refreshLevels();
@@ -398,7 +413,10 @@ struct SettingsView : View {
             get<Border>(L"Indicator").Background(Media::SolidColorBrush(
                 winrt::Windows::UI::Color{255, BYTE(rgb >> 16), BYTE(rgb >> 8), BYTE(rgb)}));
         }
-        get<TextBlock>(L"Status").Text(status.text);
+        if (lastStatusText != status.text) {
+            lastStatusText = status.text;
+            get<TextBlock>(L"Status").Text(status.text);
+        }
     }
 };
 }
