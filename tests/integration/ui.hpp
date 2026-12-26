@@ -167,6 +167,19 @@ void verifySettings(SettingsView& view) {
     }
     view.rack.relocate(count, view.rack.stages.size());
     if (view.rack.stages.size() != count) throw hresult_error(E_FAIL, L"Remove effect");
+    {
+        view.showMetrics = false;
+        view.updateFooter(true, 1000);
+        if (view.get<TextBlock>(L"FooterInfo").Text() != L"WASAPI   /   48 kHz   /   Stereo")
+            throw hresult_error(E_FAIL, L"Footer format mode");
+        view.toggleFooterMode(false);
+        auto metricsText = std::wstring(view.get<TextBlock>(L"FooterInfo").Text());
+        if (metricsText.find(L"ms est") == std::wstring::npos || metricsText.find(L"MB") == std::wstring::npos)
+            throw hresult_error(E_FAIL, L"Footer metrics mode");
+        view.toggleFooterMode(false);
+        if (view.get<TextBlock>(L"FooterInfo").Text() != L"WASAPI   /   48 kHz   /   Stereo")
+            throw hresult_error(E_FAIL, L"Footer toggle back");
+    }
     view.rack.stages.clear();
     view.rack.rebuild();
     if (!vstmic::parseSettings(view.serialize()).stages.empty()) throw hresult_error(E_FAIL, L"Empty chain");

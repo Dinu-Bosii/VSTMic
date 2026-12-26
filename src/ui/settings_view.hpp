@@ -3,6 +3,7 @@
 #include <optional>
 #include "rack.hpp"
 #include "routing.hpp"
+#include "metrics.hpp"
 
 namespace {
 struct SettingsView : View {
@@ -29,7 +30,11 @@ struct SettingsView : View {
     std::string savedText;
     bool recovering = false, usingDefaults = false, importing = false;
     bool lastMuted = false, lastBypassed = false, controlsSynced = false;
-    std::wstring lastStatusText;
+    bool showMetrics = false, lastFooterActive = false;
+    ULONGLONG lastMetricsAt = 0;
+    ProcessMetrics metrics;
+    ProcessMetrics::Snapshot lastMetricsSnap{};
+    std::wstring lastStatusText, lastFooterText, lastFooterTip;
     std::filesystem::path destination = vstmic::settingsPath();
     ULONGLONG saveAt = 0;
     LONG devicesSeen = 0, appliedGeneration = 0;
@@ -376,6 +381,11 @@ struct SettingsView : View {
         using Primitives::ToggleButton;
         get<ToggleButton>(L"Mute").Click([this](auto&&, auto&&) { engine.toggleMute(); });
         get<ToggleButton>(L"Bypass").Click([this](auto&&, auto&&) { engine.toggleBypass(); });
+        showMetrics = !engine.preview() && ProcessMetrics::loadPreference();
+        get<Button>(L"FooterToggle").Click([this](auto&&, auto&&) {
+            toggleFooterMode();
+        });
+        updateFooter(true);
         refresh();
     }
     void updateGainLabel(const wchar_t* slider, const wchar_t* label) {
@@ -387,6 +397,76 @@ struct SettingsView : View {
         double fraction = (control.Value() - control.Minimum()) / (control.Maximum() - control.Minimum());
         double left = 10 + fraction * (control.ActualWidth() - 20) - value.Width() / 2;
         value.Margin({std::clamp(left, 0., std::max(0., control.ActualWidth() - value.Width())), 0, 0, 0});
+    }
+
+    void toggleFooterMode(bool persist = true) {
+        showMetrics = !showMetrics;
+        if (!showMetrics) {
+            metrics.reset();
+            lastMetricsAt = 0;
+        }
+        if (persist && !engine.preview()) ProcessMetrics::savePreference(showMetrics);
+        updateFooter(true);
+    }
+
+    void updateFooter(bool force = false, ULONGLONG now = GetTickCount64()) {
+        std::wstring text, tip;
+        if (!showMetrics) {
+            text = L"WASAPI   /   48 kHz   /   Stereo";
+            tip = L"WASAPI shared mode · 48 kHz · Stereo\nClick to show live latency, CPU, and memory";
+        } else {
+            const bool activeNow = engine.active();
+            const bool sampleDue = force || !lastMetricsAt || now - lastMetricsAt >= 1500;
+            if (!sampleDue && activeNow == lastFooterActive) return;
+            lastFooterActive = activeNow;
+            if (sampleDue) {
+                lastMetricsAt = now;
+                lastMetricsSnap = metrics.sample(now);
+            }
+            const auto& snap = lastMetricsSnap;
+            wchar_t cpuBuf[32]{};
+            if (snap.hasCpu) swprintf_s(cpuBuf, L"%.1f%% CPU", snap.cpuPercent);
+            else wcscpy_s(cpuBuf, L"--% CPU");
+            wchar_t memBuf[32]{};
+            swprintf_s(memBuf, L"%.0f MB", snap.privateMiB);
+            wchar_t wsBuf[32]{};
+            swprintf_s(wsBuf, L"%.0f MB", snap.workingSetMiB);
+
+            if (engine.active()) {
+                auto lat = engine.latencyInfo();
+                double pluginMs = lat.pluginFrames / 48.0;
+                double estMs = 30.0 + pluginMs;
+                wchar_t latBuf[32]{};
+                swprintf_s(latBuf, L"~%.0f ms est", estMs);
+                text = std::wstring(latBuf) + L"   /   " + cpuBuf + L"   /   " + memBuf;
+                wchar_t tipBuf[320]{};
+                const wchar_t* tag = !lat.pluginCount ? L"no VST3s" :
+                                     lat.allMeasured ? L"measured" : L"includes unconfirmed";
+                swprintf_s(tipBuf,
+                           L"Estimated processing latency: ~%.1f ms (30.0 ms buffer + %.1f ms plugins, %s; excludes OS/device I/O)\n"
+                           L"Processes: %u (%u VST3 workers) · %s · %s private (%s working set)\n"
+                           L"Click to show audio format",
+                           estMs, pluginMs, tag, snap.processes, snap.workers, cpuBuf, memBuf, wsBuf);
+                tip = tipBuf;
+            } else {
+                text = std::wstring(L"Audio off   /   ") + cpuBuf + L"   /   " + memBuf;
+                wchar_t tipBuf[256]{};
+                swprintf_s(tipBuf,
+                           L"Audio engine inactive\n"
+                           L"Processes: %u (%u VST3 workers) · %s · %s private (%s working set)\n"
+                           L"Click to show audio format",
+                           snap.processes, snap.workers, cpuBuf, memBuf, wsBuf);
+                tip = tipBuf;
+            }
+        }
+        if (lastFooterText != text) {
+            lastFooterText = text;
+            get<TextBlock>(L"FooterInfo").Text(text);
+        }
+        if (lastFooterTip != tip) {
+            lastFooterTip = tip;
+            ToolTipService::SetToolTip(get<Button>(L"FooterToggle"), box_value(hstring(tip)));
+        }
     }
 
     void refresh() {
@@ -436,6 +516,7 @@ struct SettingsView : View {
             lastStatusText = status.text;
             get<TextBlock>(L"Status").Text(status.text);
         }
+        updateFooter();
     }
 };
 }

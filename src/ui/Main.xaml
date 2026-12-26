@@ -154,7 +154,11 @@
         </Grid.ColumnDefinitions>
         <Border x:Name="Indicator" Height="10" Width="10" CornerRadius="5" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="1" FontFamily="Bahnschrift" x:Name="Status" TextTrimming="CharacterEllipsis" Foreground="#E8E8EA" TextLineBounds="Tight" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" FontFamily="Bahnschrift" TextLineBounds="Tight" VerticalAlignment="Center" Foreground="#BABCC1" Text="WASAPI   /   48 kHz   /   Stereo"/>
+        <Button Grid.Column="2" x:Name="FooterToggle" Background="Transparent" BorderThickness="0" Padding="0,4"
+                VerticalAlignment="Center" AutomationProperties.Name="Toggle audio format and live metrics">
+            <TextBlock x:Name="FooterInfo" FontFamily="Bahnschrift" TextLineBounds="Tight" VerticalAlignment="Center"
+                       Foreground="#BABCC1" Text="WASAPI   /   48 kHz   /   Stereo"/>
+        </Button>
         <Button Grid.Column="3" x:Name="Apply" Visibility="Collapsed" FontFamily="Bahnschrift" Width="134" IsEnabled="False" Content="Save changes" Background="#FF873C" Foreground="#17181A">
             <Button.Resources>
                 <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#333438"/>

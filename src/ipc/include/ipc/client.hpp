@@ -45,6 +45,25 @@ public:
         return generation() == engine && active();
     }
 
+    struct Latency {
+        unsigned pluginFrames = 0;
+        unsigned pluginCount = 0;
+        bool allMeasured = true;
+    };
+    Latency latencyInfo() {
+        Latency info{};
+        if (!active()) return info;
+        LONG gen = generation();
+        for (size_t i = 0; i < slots; ++i) {
+            const auto& p = state().plugins[i];
+            if (!p.present) continue;
+            ++info.pluginCount;
+            info.pluginFrames += unsigned(std::max<LONG>(0, LONG(p.delay)));
+            if (!p.measured) info.allMeasured = false;
+        }
+        return (active() && generation() == gen) ? info : Latency{};
+    }
+
     struct Level { LONG db; bool fault; bool editor; bool loading = false; };
     Level level(size_t index) {
         if (index >= slots || !active()) return {-96, false, false, false};
