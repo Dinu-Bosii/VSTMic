@@ -41,8 +41,9 @@ As of 26 December 2026, tray diagnostics, live built-in effect edits, automatic 
 
 Planned implementation order for v1.0:
 
-1. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
-2. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
+1. **Device-unavailability alerts.** Show an actionable alert or notification when a selected input or output device becomes unavailable.
+2. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
+3. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
 
 ## Performance validation
 
