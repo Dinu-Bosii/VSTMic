@@ -15,6 +15,8 @@ ctest --preset release
 | reliability | Worker failure and supervisor relaunch |
 | manual | Cable, VST3 editor and plugin state checks |
 
+The `ctest --preset release` suite runs 10 tests (`audio.buffer`, `plugin.recovery`, `engine.chain`, `audio.pipeline`, `ui.settings`, `tray.relaunch`, `audio.status`, `audio.dsp`, `config.settings`, and `ipc.client`). These cover `.vstmic.json` preset validation, deferred preset snapshot staging, per-instance reset, footer metrics, device-unavailability alert deduplication, live stage toggling, and 20-second hybrid warm standby.
+
 The UI test executable loads a fixed session. The production window excludes the assertions. The IPC test creates its own mapping. Automated checks do not stream from the microphone. The [offline soak](../README.md#build-and-test) uses synthetic samples with the saved chain. Neither validates the physical devices or sleep and resume behaviour.
 
 ## Overnight run
