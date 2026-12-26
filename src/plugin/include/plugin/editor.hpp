@@ -1,4 +1,5 @@
 #pragma once
+#include "ipc/messages.hpp"
 #include "plugin/snapshot.hpp"
 #include <atomic>
 #include "pluginterfaces/gui/iplugview.h"
@@ -23,12 +24,12 @@ class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFr
 
     static LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM w, LPARAM l) {
         auto self = reinterpret_cast<Editor*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-        if (self && msg == WM_APP + 37) {
+        if (self && msg == ipc::openEditorMessage) {
             self->open();
             self->edited = true;
             return 0;
         }
-        if (self && msg == WM_APP + 38) {
+        if (self && msg == ipc::discardEditorStateMessage) {
             KillTimer(window, 1);
             self->edited = false;
             self->snapshot.discard();

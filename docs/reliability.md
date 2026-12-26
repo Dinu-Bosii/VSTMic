@@ -196,3 +196,29 @@ Reproducible baseline collected via `pwsh -NoProfile -File .\scripts\benchmark.p
 | **UI visible total** | **5 processes** | **2.70** | **3.34** | **186.90** | **245.39** | **1755** | **78** |
 
 **Limiter & notes:** In tray-only mode, VSTMic host overhead (`VSTMic.exe` + `VSTMic.Engine.exe`) is under `0.15%` CPU and `5.1 MiB` private memory; over 94% of memory and CPU belongs to the third-party neural plugins. Opening the WinUI 3 settings window adds ~`0.6%` CPU and ~`93 MiB` private memory (released when running tray-only). Single-run baseline on one machine; multi-hour hardware memory-leak stability remains in the optional extended hardware soak.
+
+## 2026-12-26 — Code review refactor and optimization pass
+
+Applied fixes, performance optimizations, and deduplication across `src/`:
+
+- **Bug fix (deferred preset snapshot persistence):** `SettingsView::importConfig()` now stages imported VST3 snapshots in memory (`pendingStates`) when devices are not yet selected or during recovery, and `commit()` writes them to `PluginState/<id>.bin` (removing written files on failure so retry remains intact). Removed duplicate `rack.onResetPlugin` wiring in `importConfig()`.
+- **Shared-memory reads:** Replaced `InterlockedCompareExchange(&bits, 0, 0)` with acquire-only `ReadAcquire(&bits)` in `SharedWord::operator T()` (`src/ipc/include/ipc/control.hpp`) and read-only `Worker` metadata accessors (`src/engine/include/engine/effect.hpp`).
+- **Config & UI performance:** Replaced JSON round-trip validation in `serializeSettings()` with direct `validateSession()`, replaced JSON-serialized `routingKey()` with structural `RoutingKey` comparison, measured the meter `L"-"` width once in `StageMeter::addScale()`, cached UI brushes and `editorEnabled` state in `Rack`, avoided `std::filesystem::path` allocations in `ProcessMetrics::sample()`, computed `DelayProbe` prefix sums once per `measure()`, and paired stereo state in registers in `Biquad::apply()`.
+- **Deduplication:** Extracted `src/config/include/config/snapshot_format.hpp` (`VMS1`/`VMS2` header and FNV-1a checksum) and `src/ipc/include/ipc/winutil.hpp` (`executableDir()` and `newGuidString()`).
+
+### Verification
+
+- **Release build:** Succeeded cleanly (`cmake --build --preset release`).
+- **CTest (`ctest --preset release --output-on-failure`):** `10/10` passed in `11.52 s`, including `config.settings` and `ui.settings` (with a new regression test verifying deferred preset snapshot staging and persistence on commit).
+- **60-second synthetic soak (`dsp_test.exe --soak 60`, saved chain with fresh workers):** Exited `1` due to a single transient stall in Plugin B:
+  - Packets `6000/6000`; `DSP >10ms`: `1` (max `20.31 ms`); `DSP queue waits >10ms`: `1` (max `10.13 ms`); `Input wakeups >10ms late`: `0` (max `1.16 ms`); max submit-to-processed `20.42 ms`.
+  - Fallback frames: `480`; expired: `480`; queue loss: `0`; underruns: `0`; drops: `0`; nonfinite samples: `0`.
+  - `DSP ms (p50/p95/p99/p99.9)`: `2.7 / 4.2 / 5.0 / 5.8`; `Submit to processed ms`: `2.7 / 4.2 / 5.0 / 5.8`.
+  - Plugin A: `6000` processed, `0` bypassed. Plugin B: `5997` processed, `3` bypassed (`0` offline, `0` no budget, `3` reply pending, `0` worker failure).
+- **Unverified:** Live hardware check with physical endpoints and a repeat soak to confirm whether the single 20.31 ms stall in Plugin B was transient OS/plugin jitter.
+
+### Follow-up: IPC constants, tray cleanup, and device-unavailability alerts
+
+- **IPC constants:** Centralized `trayWindowClass`, `settingsWindowProp`, `restartAudioMessage`, `openEditorMessage`, and `discardEditorStateMessage` in `src/ipc/include/ipc/messages.hpp` across tray, UI, `EngineClient`, and plugin editor.
+- **Tray cleanup:** Extracted `src/tray/include/tray/shell.hpp` (clipboard, balloon notifications, startup registry helpers), replaced 128 KB stack buffers in `src/tray/include/tray/relaunch.hpp` with `executablePath()` and a heap buffer.
+- **Device-unavailability alerts:** Added `src/tray/include/tray/alerts.hpp` (`DeviceAlert`) with per-phase deduplication and click-to-open-settings (`NIN_BALLOONUSERCLICK`) in `src/tray/main.cpp`. Added deterministic `DeviceAlert` unit checks in `tests/unit/status.cpp`.

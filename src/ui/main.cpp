@@ -1,4 +1,5 @@
 #include "settings_view.hpp"
+#include "ipc/messages.hpp"
 #include <MddBootstrap.h>
 #ifdef VSTMIC_UI_TESTS
 #include "ui.hpp"
@@ -41,14 +42,14 @@ LRESULT CALLBACK caption(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR id, DWOR
         }
     }
     if (msg == WM_NCDESTROY) {
-        RemovePropW(h, L"VSTMic.Settings");
+        RemovePropW(h, vstmic::ipc::settingsWindowProp);
         RemoveWindowSubclass(h, caption, id);
     }
     return DefSubclassProc(h, msg, w, l);
 }
 
 void restartAudio() {
-    if (!sameTray() || !PostMessageW(tray, WM_APP + 4, 0, 0)) throw hresult_error(E_FAIL);
+    if (!sameTray() || !PostMessageW(tray, vstmic::ipc::restartAudioMessage, 0, 0)) throw hresult_error(E_FAIL);
 }
 
 struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
@@ -82,7 +83,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                                        IMAGE_ICON, size, size, LR_SHARED);
                 if (icon) SendMessageW(h, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon));
             }
-            check_bool(SetPropW(h, L"VSTMic.Settings", HANDLE(1)));
+            check_bool(SetPropW(h, vstmic::ipc::settingsWindowProp, HANDLE(1)));
             check_bool(SetWindowSubclass(h, caption, 1, 0));
 #ifdef VSTMIC_UI_TESTS
             view.destination = std::filesystem::temp_directory_path() /
@@ -154,7 +155,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int) {
         check_hresult(MddBootstrapInitialize(0x00010007, nullptr, {}));
         init_apartment(apartment_type::single_threaded);
         if (!testing) {
-            tray = FindWindowW(L"VSTMic.Tray.1", nullptr);
+            tray = FindWindowW(vstmic::ipc::trayWindowClass, nullptr);
             if (tray) GetWindowThreadProcessId(tray, &trayPid);
             if (!trayPid || !*command) throw hresult_error(E_FAIL, L"Open VSTMic.exe to start the tray app.");
             controlName = command;

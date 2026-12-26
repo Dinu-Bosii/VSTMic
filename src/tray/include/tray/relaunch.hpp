@@ -1,5 +1,6 @@
 #pragma once
 #include "ipc/channel.hpp"
+#include "ipc/winutil.hpp"
 
 namespace vstmic {
 enum class Relaunch { forwarded, declined, replace, unavailable };
@@ -24,12 +25,13 @@ Relaunch reopenSupervisor(HWND window, UINT show, Confirm confirm, DWORD timeout
                              FALSE, pid);
     if (!raw) return Relaunch::unavailable;
     Handle process(raw);
-    wchar_t current[32768]{}, other[32768]{};
-    DWORD length = 32768;
-    DWORD ownLength = GetModuleFileNameW(nullptr, current, length);
-    if (!ownLength || ownLength >= length ||
-        !QueryFullProcessImageNameW(process.value, 0, other, &length) ||
-        _wcsicmp(current, other) != 0) return Relaunch::unavailable;
+    auto current = executablePath();
+    std::wstring other(32768, L'\0');
+    DWORD length = DWORD(other.size());
+    if (current.empty() || !QueryFullProcessImageNameW(process.value, 0, other.data(), &length))
+        return Relaunch::unavailable;
+    other.resize(length);
+    if (_wcsicmp(current.c_str(), other.c_str()) != 0) return Relaunch::unavailable;
     auto stillOwner = [&] {
         DWORD owner = 0;
         return GetWindowThreadProcessId(window, &owner) && owner == pid &&

@@ -1,5 +1,6 @@
 #include "ipc/control.hpp"
 #include "tray/retry.hpp"
+#include "tray/alerts.hpp"
 #include "tray/diagnostics.hpp"
 #include <string_view>
 
@@ -125,4 +126,16 @@ int wmain(int argc, wchar_t** argv) {
     if (!matches(Phase::captureStalled, L"Input stream stalled", red) ||
         !matches(Phase::dryFallback, L"Processing delayed · check audio", amber)) return 42;
     if (!matches(Phase::stalled, L"Audio engine unresponsive", red)) return 11;
+    DeviceAlert alert;
+    for (Phase p : {Phase::starting, Phase::preview, Phase::test, Phase::deviceError})
+        if (alert.update(p) != nullptr) return 43;
+    auto inMsg = alert.update(Phase::disconnectedInput);
+    if (!inMsg || std::wstring_view(inMsg).find(L"Input") == std::wstring_view::npos) return 44;
+    if (alert.update(Phase::disconnectedInput) != nullptr) return 45;
+    if (alert.update(Phase::disconnectedBoth) == nullptr) return 46;
+    if (alert.update(Phase::streaming) != nullptr) return 47;
+    auto outMsg = alert.update(Phase::disconnectedOutput);
+    if (!outMsg || std::wstring_view(outMsg).find(L"Output") == std::wstring_view::npos) return 48;
+    if (alert.update(Phase::loading) != nullptr) return 49;
+    if (alert.update(Phase::disconnectedOutput) == nullptr) return 50;
 }

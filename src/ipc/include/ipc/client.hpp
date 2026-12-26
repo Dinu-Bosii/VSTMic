@@ -1,5 +1,6 @@
 #pragma once
 #include "ipc/control.hpp"
+#include "ipc/messages.hpp"
 #include <cmath>
 #include <memory>
 
@@ -77,7 +78,7 @@ public:
         DWORD pid = 0;
         if (GetWindowThreadProcessId(hwnd, &pid)) {
             AllowSetForegroundWindow(pid);
-            PostMessageW(hwnd, WM_APP + 37, 0, 0);
+            PostMessageW(hwnd, ipc::openEditorMessage, 0, 0);
         }
     }
     void discardEditorState(size_t index) {
@@ -85,7 +86,7 @@ public:
         auto hwnd = static_cast<HWND>(LongToHandle(state().stage[index].editor));
         if (!hwnd) return;
         DWORD_PTR reply{};
-        SendMessageTimeoutW(hwnd, WM_APP + 38, 0, 0, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 300, &reply);
+        SendMessageTimeoutW(hwnd, ipc::discardEditorStateMessage, 0, 0, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 300, &reply);
     }
 };
 }

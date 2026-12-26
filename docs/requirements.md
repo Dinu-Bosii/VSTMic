@@ -37,13 +37,12 @@ Expose queue losses, fallback frames, underruns, per-plugin bypass reasons and m
 
 ## Roadmap (v1.0 scope)
 
-As of 26 December 2026, tray diagnostics, live built-in effect edits, automatic saves, configuration import/export, per-instance reset to defaults, live status-bar latency/CPU/memory readout, UI alignment refinements, the symmetric interlocking chain icon/header, and the Inno Setup installer are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak), [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification), and [performance benchmark baseline](reliability.md#2026-12-24--performance-benchmark-baseline) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally), and publishes both `VSTMic-Setup-x64.exe` and `VSTMic-windows-x64.zip` with SHA-256 checksums.
+As of 26 December 2026, tray diagnostics, live built-in effect edits, automatic saves, configuration import/export, per-instance reset to defaults, live status-bar latency/CPU/memory readout, device-unavailability alerts, UI alignment refinements, the symmetric interlocking chain icon/header, and the Inno Setup installer are implemented. The [eight-hour synthetic soak](reliability.md#2026-12-22--eight-hour-synthetic-soak), [live hardware continuity checks](reliability.md#2026-12-22--live-hardware-continuity-verification), and [performance benchmark baseline](reliability.md#2026-12-24--performance-benchmark-baseline) passed. Windows CI builds Release, runs tests except the interactive WinUI settings test (which passes locally), and publishes both `VSTMic-Setup-x64.exe` and `VSTMic-windows-x64.zip` with SHA-256 checksums.
 
 Planned implementation order for v1.0:
 
-1. **Device-unavailability alerts.** Show an actionable alert or notification when a selected input or output device becomes unavailable.
-2. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
-3. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
+1. **Documentation.** Update installation, usage, troubleshooting, and architecture documentation before v1.0.
+2. **Optional extended hardware soak.** Measure long-running memory stability and performance on real devices.
 
 ## Performance validation
 

@@ -1,13 +1,17 @@
 #include "platform/windows/devices.hpp"
 #include "ipc/control.hpp"
+#include "ipc/messages.hpp"
+#include "ipc/winutil.hpp"
 #include <algorithm>
 #include <cmath>
 #include <winrt/base.h>
 #include "config/settings.hpp"
+#include "tray/alerts.hpp"
 #include "tray/icon.hpp"
 #include "tray/diagnostics.hpp"
 #include "tray/retry.hpp"
 #include "tray/relaunch.hpp"
+#include "tray/shell.hpp"
 #include <shellapi.h>
 #include <wrl/implements.h>
 #include <filesystem>
@@ -15,45 +19,8 @@
 
 namespace {
 using namespace vstmic;
-constexpr auto windowClass = L"VSTMic.Tray.1";
 constexpr UINT trayEvent = WM_APP + 1, devicesChanged = WM_APP + 2, showMenu = WM_APP + 3;
 enum Command { mute = 1, bypass, restart, quit, settings, startup, copyReport, shortcuts, refreshDevices };
-
-bool copyText(HWND owner, const std::wstring& text) {
-    auto bytes = (text.size() + 1) * sizeof(wchar_t);
-    auto memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
-    if (!memory) return false;
-    auto data = GlobalLock(memory);
-    if (data) {
-        memcpy(data, text.c_str(), bytes);
-        GlobalUnlock(memory);
-        if (OpenClipboard(owner)) {
-            bool copied = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
-            CloseClipboard();
-            if (copied) return true;
-        }
-    }
-    GlobalFree(memory);
-    return false;
-}
-
-constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-std::wstring startupCommand() {
-    wchar_t path[260]{};
-    auto length = GetModuleFileNameW(nullptr, path, 260);
-    if (!length || length >= 260) return {};
-    auto command = L"\"" + std::wstring(path) + L"\" --background";
-    return command.size() < 260 ? command : std::wstring{};
-}
-
-LONG readStartup(std::wstring& value) {
-    wchar_t data[261]{};
-    DWORD bytes = sizeof(data);
-    auto result = RegGetValueW(HKEY_CURRENT_USER, runKey, L"VSTMic", RRF_RT_REG_SZ,
-                               nullptr, data, &bytes);
-    if (result == ERROR_SUCCESS) value = data;
-    return result;
-}
 
 const UINT explorerStarted = RegisterWindowMessageW(L"TaskbarCreated");
 
@@ -97,7 +64,7 @@ class Tray {
             auto& target = *reinterpret_cast<Search*>(context);
             DWORD owner = 0;
             GetWindowThreadProcessId(candidate, &owner);
-            if (owner != target.pid || !GetPropW(candidate, L"VSTMic.Settings")) return TRUE;
+            if (owner != target.pid || !GetPropW(candidate, ipc::settingsWindowProp)) return TRUE;
             target.result = candidate;
             return FALSE;
         }, reinterpret_cast<LPARAM>(&search));
@@ -124,9 +91,7 @@ class Tray {
                 checkingUI = false;
             return;
         }
-        wchar_t path[32768]{};
-        GetModuleFileNameW(nullptr, path, 32768);
-        auto exe = std::filesystem::path(path).parent_path() / L"VSTMic.UI.exe";
+        auto exe = executableDir() / L"VSTMic.UI.exe";
         auto command = L"\"" + exe.wstring() + L"\" " + name;
         STARTUPINFOW startup{sizeof(STARTUPINFOW)};
         PROCESS_INFORMATION pi{};
@@ -168,6 +133,7 @@ class Tray {
     LONG heartbeat = 0;
     unsigned idleTicks = 0;
     EngineRetry recovery;
+    DeviceAlert deviceAlert;
     bool paused = false;
     bool connected = false;
 
@@ -192,13 +158,15 @@ class Tray {
         state.phase = next;
         auto current = audioStatus(state);
         display(current.text, current.rgb, add);
+        if (!testing && !preview) {
+            if (auto alert = deviceAlert.update(next))
+                showNotification(icon, L"VSTMic", alert, NIIF_WARNING);
+        }
     }
 
     void launch() {
         if (state.phase != Phase::restarting) phase(Phase::loading);
-        wchar_t path[32768]{};
-        GetModuleFileNameW(nullptr, path, 32768);
-        auto exe = std::filesystem::path(path).parent_path() / L"VSTMic.Engine.exe";
+        auto exe = executableDir() / L"VSTMic.Engine.exe";
         auto command = L"\"" + exe.wstring() + L"\" --managed saved " + name;
         job = std::make_unique<Handle>(CreateJobObjectW(nullptr, nullptr));
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -379,14 +347,8 @@ class Tray {
         }
         for (auto key : {mute, bypass, settings}) UnregisterHotKey(window, key);
         hotkeys = false;
-        if (enable) {
-            auto warning = icon;
-            warning.uFlags = NIF_INFO;
-            warning.dwInfoFlags = NIIF_WARNING;
-            wcscpy_s(warning.szInfoTitle, L"VSTMic");
-            wcscpy_s(warning.szInfo, L"Shortcut already in use. No global shortcuts enabled.");
-            Shell_NotifyIconW(NIM_MODIFY, &warning);
-        }
+        if (enable)
+            showNotification(icon, L"VSTMic", L"Shortcut already in use. No global shortcuts enabled.", NIIF_WARNING);
     }
 
     void menu() {
@@ -465,14 +427,8 @@ class Tray {
                                 : RegSetKeyValueW(HKEY_CURRENT_USER, runKey, L"VSTMic", REG_SZ,
                                                   command.c_str(), DWORD((command.size() + 1) * sizeof(wchar_t)));
             } else check = ERROR_RETRY;
-            if (check != ERROR_SUCCESS) {
-                auto warning = icon;
-                warning.uFlags = NIF_INFO;
-                warning.dwInfoFlags = NIIF_WARNING;
-                wcscpy_s(warning.szInfoTitle, L"VSTMic");
-                wcscpy_s(warning.szInfo, L"Could not change sign-in registration. Check Windows startup settings.");
-                Shell_NotifyIconW(NIM_MODIFY, &warning);
-            }
+            if (check != ERROR_SUCCESS)
+                showNotification(icon, L"VSTMic", L"Could not change sign-in registration. Check Windows startup settings.", NIIF_WARNING);
         }
         if (action == restart) {
             phase(Phase::restarting);
@@ -535,9 +491,9 @@ public:
         else if (msg == WM_TIMER && w == 2) { state.devicesChanged.increment(); refresh(); }
         else if (msg == WM_TIMER && w == 1) tick();
         else if (msg == WM_CLOSE || (msg == WM_ENDSESSION && w)) PostQuitMessage(0);
-        else if (msg == showMenu || (msg == trayEvent && l == WM_LBUTTONUP)) openSettings();
+        else if (msg == showMenu || (msg == trayEvent && (l == WM_LBUTTONUP || l == NIN_BALLOONUSERCLICK))) openSettings();
         else if (msg == trayEvent && l == WM_RBUTTONUP) menu();
-        else if (msg == WM_APP + 4) {
+        else if (msg == ipc::restartAudioMessage) {
             phase(Phase::restarting);
             stop();
             recovery.reset();
@@ -560,7 +516,7 @@ int run(HINSTANCE instance, bool testing, bool preview, bool background) {
     bool takeover = false;
     Handle mutex(CreateMutexW(nullptr, FALSE, L"Local\\VSTMic.Tray"));
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        auto existing = FindWindowW(windowClass, nullptr);
+        auto existing = FindWindowW(ipc::trayWindowClass, nullptr);
         if (testing) return 6;
         if (background) return 0;
         auto result = reopenSupervisor(existing, showMenu, [] {
@@ -575,10 +531,10 @@ int run(HINSTANCE instance, bool testing, bool preview, bool background) {
     }
     WNDCLASSW cls{};
     cls.hInstance = instance;
-    cls.lpszClassName = windowClass;
+    cls.lpszClassName = ipc::trayWindowClass;
     cls.lpfnWndProc = dispatch;
     if (!RegisterClassW(&cls)) throw E_FAIL;
-    auto window = CreateWindowExW(0, windowClass, L"VSTMic", 0, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    auto window = CreateWindowExW(0, ipc::trayWindowClass, L"VSTMic", 0, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!window) throw E_FAIL;
     MSG msg{};
     {
