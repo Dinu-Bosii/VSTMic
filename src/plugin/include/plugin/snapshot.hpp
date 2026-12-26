@@ -1,4 +1,6 @@
 #pragma once
+#include "config/snapshot_format.hpp"
+#include "ipc/winutil.hpp"
 #include "public.sdk/source/common/memorystream.h"
 #include <filesystem>
 #include <fstream>
@@ -15,32 +17,27 @@ class Snapshot {
     IComponent* component;
     IEditController* controller;
     volatile LONG* warning;
-    static constexpr uint32 legacy = 0x31534d56, current = 0x32534d56;
-    struct Header { uint32 version, processorBytes, controllerBytes; };
-    static constexpr uint32 limit = 64 * 1024 * 1024;
+    static constexpr uint32 legacy = snapshot::legacyVersion, current = snapshot::currentVersion;
+    using Header = snapshot::Header;
+    static constexpr uint32 limit = snapshot::partLimit;
     bool writable = true, backupUsed = false;
     bool hadProcessor = false, hadController = false;
 
     static uint32 checksum(uint32 hash, const void* data, size_t length) {
-        auto bytes = static_cast<const unsigned char*>(data);
-        for (size_t i = 0; i < length; ++i) hash = (hash ^ bytes[i]) * 16777619u;
-        return hash;
+        return snapshot::fnv1a(hash, data, length);
     }
 
     bool read(const std::filesystem::path& path) {
         std::ifstream in(path, std::ios::binary);
         Header h{};
-        if (!in.read(reinterpret_cast<char*>(&h), sizeof h) ||
-            (h.version != legacy && h.version != current) ||
-            h.processorBytes > limit || h.controllerBytes > limit) return false;
-        size_t bytes = h.processorBytes + h.controllerBytes;
-        if (!bytes || std::filesystem::file_size(path) != sizeof h + bytes +
-            (h.version == current ? sizeof(uint32) : 0)) return false;
+        if (!in.read(reinterpret_cast<char*>(&h), sizeof h) || !snapshot::validHeader(h)) return false;
+        size_t bytes = size_t(h.processorBytes) + size_t(h.controllerBytes);
+        if (std::filesystem::file_size(path) != snapshot::expectedSize(h)) return false;
         std::vector<char> data(bytes);
         if (!in.read(data.data(), bytes)) return false;
         if (h.version == current) {
             uint32 expected{};
-            auto hash = checksum(2166136261u, &h, sizeof h);
+            auto hash = checksum(snapshot::fnv1aSeed, &h, sizeof h);
             if (!in.read(reinterpret_cast<char*>(&expected), sizeof expected) ||
                 checksum(hash, data.data(), bytes) != expected) return false;
         }
@@ -105,9 +102,7 @@ public:
         : component(processor), controller(edit), warning(status) {
         if (id.empty() || id.size() > 64 ||
             id.find_first_not_of(L"0123456789abcdefABCDEF-") != std::wstring::npos) return;
-        wchar_t exe[32768]{};
-        GetModuleFileNameW(nullptr, exe, 32768);
-        file = std::filesystem::path(exe).parent_path() / "PluginState" / (id + L".bin");
+        file = executableDir() / L"PluginState" / (id + L".bin");
     }
 
     bool restore() noexcept {

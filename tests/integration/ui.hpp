@@ -1,4 +1,5 @@
 #pragma once
+#include "config/snapshot_format.hpp"
 
 namespace {
 void verifySettings(SettingsView& view) {
@@ -183,5 +184,46 @@ void verifySettings(SettingsView& view) {
     view.rack.stages.clear();
     view.rack.rebuild();
     if (!vstmic::parseSettings(view.serialize()).stages.empty()) throw hresult_error(E_FAIL, L"Empty chain");
+    {
+        auto tempDir = std::filesystem::temp_directory_path() /
+            (L"vstmic-import-stage-" + std::to_wstring(GetCurrentProcessId()));
+        auto srcState = tempDir / L"src";
+        auto dstState = tempDir / L"dst";
+        auto dstSettings = tempDir / L"VSTMic.json";
+        std::filesystem::create_directories(srcState);
+        std::filesystem::create_directories(dstState);
+        {
+            vstmic::snapshot::Header h{vstmic::snapshot::currentVersion, 4, 0};
+            const unsigned char payload[4]{5, 6, 7, 8};
+            auto hash = vstmic::snapshot::fnv1a(vstmic::snapshot::fnv1aSeed, &h, sizeof h);
+            hash = vstmic::snapshot::fnv1a(hash, payload, sizeof payload);
+            std::ofstream snap(srcState / L"seed-id.bin", std::ios::binary);
+            snap.write(reinterpret_cast<const char*>(&h), sizeof h);
+            snap.write(reinterpret_cast<const char*>(payload), sizeof payload);
+            snap.write(reinterpret_cast<const char*>(&hash), sizeof hash);
+        }
+        auto presetFile = tempDir / L"test.vstmic.json";
+        vstmic::Session srcSession;
+        srcSession.stages.push_back({L"vst3", L"C:\\NonExistent\\StagedDemo.vst3", true, {}, L"seed-id"});
+        vstmic::exportPreset(presetFile, srcSession, srcState);
+
+        auto prevStateDir = view.stateDir;
+        bool prevRecovering = view.recovering;
+        view.stateDir = dstState;
+        view.recovering = true;
+        bool imported = view.importConfig(presetFile, dstState);
+        bool staged = imported && view.rack.stages.size() == 1 &&
+                      view.pendingStates.size() == 1 &&
+                      !std::filesystem::exists(dstState / (view.rack.stages[0].id + L".bin"));
+        bool committed = staged && view.commit(dstSettings, true);
+        auto savedSnap = dstState / (view.rack.stages[0].id + L".bin");
+        bool persisted = committed && view.pendingStates.empty() &&
+                         std::filesystem::exists(savedSnap) &&
+                         std::filesystem::file_size(savedSnap) == 20;
+        view.stateDir = prevStateDir;
+        view.recovering = prevRecovering;
+        std::filesystem::remove_all(tempDir);
+        if (!persisted) throw hresult_error(E_FAIL, L"Deferred preset snapshot persistence");
+    }
 }
 }

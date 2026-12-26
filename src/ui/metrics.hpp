@@ -1,4 +1,5 @@
 #pragma once
+#include "ipc/winutil.hpp"
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -47,11 +48,7 @@ public:
         bool hasCpu = false;
     };
 
-    ProcessMetrics() {
-        wchar_t path[32768]{};
-        DWORD len = GetModuleFileNameW(nullptr, path, 32768);
-        if (len > 0 && len < 32768)
-            ownDir = std::filesystem::path(path).parent_path().wstring();
+    ProcessMetrics() : ownDir(vstmic::executableDir().wstring()) {
         SYSTEM_INFO si{};
         GetSystemInfo(&si);
         cores = std::max(1u, unsigned(si.dwNumberOfProcessors));
@@ -86,8 +83,11 @@ public:
             wchar_t image[32768]{};
             DWORD len = 32768;
             if (!QueryFullProcessImageNameW(proc.h, 0, image, &len) || len == 0 || len >= 32768) continue;
-            auto dir = std::filesystem::path(image).parent_path().wstring();
-            if (_wcsicmp(dir.c_str(), ownDir.c_str()) != 0) continue;
+            std::wstring_view pathView(image, len);
+            auto slash = pathView.rfind(L'\\');
+            if (slash == std::wstring_view::npos) continue;
+            auto dir = pathView.substr(0, slash);
+            if (dir.size() != ownDir.size() || _wcsnicmp(dir.data(), ownDir.c_str(), dir.size()) != 0) continue;
 
             ++result.processes;
             if (!_wcsicmp(pe.szExeFile, L"VSTMic.Plugin.exe")) ++result.workers;

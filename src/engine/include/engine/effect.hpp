@@ -1,5 +1,6 @@
 #pragma once
 #include "ipc/channel.hpp"
+#include "ipc/winutil.hpp"
 #include "audio/latency.hpp"
 #include <algorithm>
 #include <atomic>
@@ -12,11 +13,7 @@
 namespace vstmic {
 class Worker {
     static std::wstring uniqueName() {
-        GUID id{};
-        wchar_t text[40]{};
-        if (FAILED(CoCreateGuid(&id))) throw std::runtime_error("GUID generation failed");
-        StringFromGUID2(id, text, 40);
-        return L"Local\\VSTMic-" + std::wstring(text);
+        return L"Local\\VSTMic-{" + newGuidString() + L"}";
     }
 
     std::wstring name = uniqueName();
@@ -34,9 +31,7 @@ public:
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if (!SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof limits))
             throw std::runtime_error("Job setup failed");
-        wchar_t path[32768]{};
-        GetModuleFileNameW(nullptr, path, 32768);
-        auto exe = std::filesystem::path(path).parent_path() / executable;
+        auto exe = executableDir() / executable;
         auto command = L"\"" + exe.wstring() + L"\" " + name + L" \"" + plugin + L"\"";
         if (!id.empty()) command += L" " + id;
         STARTUPINFOW startup{sizeof(STARTUPINFOW)};
@@ -63,12 +58,12 @@ public:
     bool processBlock(float* data, unsigned frames, DWORD timeout, HANDLE cancel = nullptr) {
         // Never overwrite shared input before its matching reply. A late reply
         // belongs to an already bypassed block and must never reach the cable.
-        LONG activity = InterlockedCompareExchange(&ipc.block->editorActivity, 0, 0);
+        LONG activity = ReadAcquire(&ipc.block->editorActivity);
         if (activity != lastEditorActivity) {
             lastEditorActivity = activity;
             editorGraceUntil = GetTickCount64() + 5000;
         }
-        const bool editorActive = InterlockedCompareExchange(&ipc.block->editorBusy, 0, 0) != 0 ||
+        const bool editorActive = ReadAcquire(&ipc.block->editorBusy) != 0 ||
                                   GetTickCount64() < editorGraceUntil;
         if (pendingSince) {
             if (!wait(0)) {
@@ -97,11 +92,11 @@ public:
         return true;
     }
 
-    LONG stateWarning() const { return InterlockedCompareExchange(&ipc.block->stateWarning, 0, 0); }
+    LONG stateWarning() const { return ReadAcquire(&ipc.block->stateWarning); }
     LONG editor() const { return ipc.block->editor; }
-    unsigned latency() const { return unsigned(InterlockedCompareExchange(&ipc.block->latency, 0, 0)); }
-    unsigned parameterRevision() const { return unsigned(InterlockedCompareExchange(&ipc.block->parameterRevision, 0, 0)); }
-    unsigned revision() const { return unsigned(InterlockedCompareExchange(&ipc.block->latencyRevision, 0, 0)); }
+    unsigned latency() const { return unsigned(ReadAcquire(&ipc.block->latency)); }
+    unsigned parameterRevision() const { return unsigned(ReadAcquire(&ipc.block->parameterRevision)); }
+    unsigned revision() const { return unsigned(ReadAcquire(&ipc.block->latencyRevision)); }
 
     ~Worker() {
         if (!pendingSince && !hung) {

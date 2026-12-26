@@ -1,4 +1,5 @@
 #include "config/settings.hpp"
+#include "config/snapshot_format.hpp"
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
@@ -75,7 +76,35 @@ Session parseSettings(std::string_view text) {
     return s;
 }
 
+void validateSession(const Session& s) {
+    for (auto db : {s.inputGain, s.outputGain})
+        if (!(db >= -60 && db <= 18)) throw std::runtime_error("Invalid gain");
+    for (size_t i = 0; i < s.stages.size(); ++i) {
+        const auto& stage = s.stages[i];
+        if (stage.kind == L"vst3") {
+            if (stage.id.empty() || stage.id.size() > 64 ||
+                stage.id.find_first_not_of(L"0123456789abcdefABCDEF-") != std::wstring::npos)
+                throw std::runtime_error("Invalid plugin instance ID");
+            for (size_t j = 0; j < i; ++j)
+                if (s.stages[j].id == stage.id)
+                    throw std::runtime_error("Invalid plugin instance ID");
+            std::filesystem::path file(stage.path);
+            if (!file.is_absolute() || _wcsicmp(file.extension().c_str(), L".vst3") ||
+                stage.path.find(L'"') != std::wstring::npos)
+                throw std::runtime_error("Invalid VST3 module");
+        } else if (stage.kind == L"highpass" || stage.kind == L"shelf" || stage.kind == L"compressor") {
+            for (const auto& field : fields) {
+                if (field.kind != stage.kind) continue;
+                double v = stage.params.*field.value;
+                if (!std::isfinite(v) || v < field.low || v > field.high)
+                    throw std::runtime_error("Out of range: " + winrt::to_string(winrt::hstring(field.key)));
+            }
+        } else throw std::runtime_error("Unknown effect");
+    }
+}
+
 std::string serializeSettings(const Session& s) {
+    validateSession(s);
     using namespace winrt::Windows::Data::Json;
     auto gainDb = [](double db) { return db == 0 ? 0.0 : db; };
     JsonObject obj;
@@ -97,9 +126,7 @@ std::string serializeSettings(const Session& s) {
         array.Append(entry);
     }
     obj.SetNamedValue(L"chain", array);
-    auto text = winrt::to_string(obj.Stringify());
-    vstmic::parseSettings(text);
-    return text;
+    return winrt::to_string(obj.Stringify());
 }
 
 std::filesystem::path settingsPath() {
@@ -163,32 +190,23 @@ std::filesystem::path pluginStateDir() {
 }
 
 namespace {
-constexpr uint32_t snapshotLegacy = 0x31534d56, snapshotCurrent = 0x32534d56;
-constexpr uint32_t snapshotPartLimit = 64 * 1024 * 1024;
-constexpr size_t presetStateLimit = size_t(snapshotPartLimit) * 2 + 16;
+constexpr size_t presetStateLimit = size_t(snapshot::partLimit) * 2 + 16;
 constexpr uintmax_t presetFileLimit = 256 * 1024 * 1024;
 
-uint32_t fnv1a(uint32_t hash, const void* data, size_t length) {
-    auto bytes = static_cast<const unsigned char*>(data);
-    for (size_t i = 0; i < length; ++i) hash = (hash ^ bytes[i]) * 16777619u;
-    return hash;
-}
-
 void validateSnapshot(const std::vector<unsigned char>& bytes) {
-    struct Header { uint32_t version, processorBytes, controllerBytes; };
+    using Header = snapshot::Header;
     if (bytes.size() < sizeof(Header)) throw std::runtime_error("Invalid plugin snapshot");
     Header h{};
     std::memcpy(&h, bytes.data(), sizeof h);
-    if ((h.version != snapshotLegacy && h.version != snapshotCurrent) ||
-        h.processorBytes > snapshotPartLimit || h.controllerBytes > snapshotPartLimit)
+    if (!snapshot::validHeader(h))
         throw std::runtime_error("Invalid plugin snapshot header");
     size_t payload = size_t(h.processorBytes) + size_t(h.controllerBytes);
-    size_t expectedSize = sizeof(Header) + payload + (h.version == snapshotCurrent ? sizeof(uint32_t) : 0);
-    if (!payload || bytes.size() != expectedSize) throw std::runtime_error("Invalid plugin snapshot length");
-    if (h.version == snapshotCurrent) {
+    if (bytes.size() != snapshot::expectedSize(h))
+        throw std::runtime_error("Invalid plugin snapshot length");
+    if (h.version == snapshot::currentVersion) {
         uint32_t stored{};
         std::memcpy(&stored, bytes.data() + sizeof(Header) + payload, sizeof stored);
-        if (fnv1a(2166136261u, bytes.data(), sizeof(Header) + payload) != stored)
+        if (snapshot::fnv1a(snapshot::fnv1aSeed, bytes.data(), sizeof(Header) + payload) != stored)
             throw std::runtime_error("Plugin snapshot checksum mismatch");
     }
 }

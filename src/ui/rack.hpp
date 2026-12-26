@@ -1,7 +1,9 @@
 #pragma once
+#include "ipc/winutil.hpp"
 #include "view.hpp"
 #include "meter.hpp"
 #include <functional>
+#include <optional>
 
 namespace {
 struct Rack {
@@ -90,6 +92,17 @@ struct Rack {
     }
 
     std::vector<MenuFlyoutItem> editors;
+    std::vector<bool> editorEnabled;
+    std::optional<Media::SolidColorBrush> hoverBorder, normalBorder, hoverBg, normalBg, lightOn, lightOff;
+    void ensureBrushes() {
+        if (hoverBorder) return;
+        hoverBorder.emplace(winrt::Windows::UI::Color{255,201,112,54});
+        normalBorder.emplace(winrt::Windows::UI::Color{255,52,53,56});
+        hoverBg.emplace(winrt::Windows::UI::Color{255,52,42,36});
+        normalBg.emplace(winrt::Windows::UI::Color{255,37,38,41});
+        lightOn.emplace(winrt::Windows::UI::Color{255,255,145,72});
+        lightOff.emplace(winrt::Windows::UI::Color{255,109,110,115});
+    }
     Flyout picker{nullptr};
     void showPicker() {
         discover();
@@ -176,11 +189,10 @@ struct Rack {
     uint32_t dragPointer = 0;
     void mark(size_t index, bool on) {
         if (index >= rows.size()) return;
+        ensureBrushes();
         auto panel = rows[index].as<StackPanel>();
-        panel.BorderBrush(Media::SolidColorBrush(on ? winrt::Windows::UI::Color{255,201,112,54}
-                                                    : winrt::Windows::UI::Color{255,52,53,56}));
-        panel.Background(Media::SolidColorBrush(on ? winrt::Windows::UI::Color{255,52,42,36}
-                                                  : winrt::Windows::UI::Color{255,37,38,41}));
+        panel.BorderBrush(on ? *hoverBorder : *normalBorder);
+        panel.Background(on ? *hoverBg : *normalBg);
     }
     void track(bool scroll) {
         if (dragging == none) return;
@@ -268,7 +280,9 @@ struct Rack {
     }
     void rebuild() {
         endDrag(false);
+        ensureBrushes();
         editors.clear();
+        editorEnabled.clear();
         view.needsCheck = true;
         auto list = view.get<StackPanel>(L"Rows");
         list.Children().Clear();
@@ -291,9 +305,8 @@ struct Rack {
             auto power = row.FindName(L"Power").as<Primitives::ToggleButton>();
             auto light = row.FindName(L"Light").as<Border>();
             power.IsChecked(s.enabled);
-            auto paint = [light, name](bool enabled) {
-                light.Background(Media::SolidColorBrush(enabled ? winrt::Windows::UI::Color{255,255,145,72}
-                                                               : winrt::Windows::UI::Color{255,109,110,115}));
+            auto paint = [this, light, name](bool enabled) {
+                light.Background(enabled ? *lightOn : *lightOff);
                 name.Opacity(enabled ? 1 : .55);
             };
             paint(s.enabled);
@@ -315,6 +328,7 @@ struct Rack {
             };
             auto edit = addItem(s.kind == L"vst3" ? L"Open plugin settings" : L"Adjust settings");
             editors.push_back(edit);
+            editorEnabled.push_back(true);
             if (s.kind == L"vst3") {
                 edit.Click([this, i](auto&&, auto&&) {
                     view.engine.openEditor(liveIndex.at(i));
@@ -394,13 +408,7 @@ struct Rack {
                 if (file.empty()) return;
                 item = {L"vst3", file};
             }
-            if (item.kind == L"vst3") {
-                GUID id{};
-                wchar_t text[40]{};
-                check_hresult(CoCreateGuid(&id));
-                StringFromGUID2(id, text, 40);
-                item.id.assign(text+1, 36);
-            }
+            if (item.kind == L"vst3") item.id = vstmic::newGuidString();
             liveIndex.push_back(vstmic::EngineClient::slots);
             stages.push_back(std::move(item));
             rebuild();
@@ -418,7 +426,10 @@ struct Rack {
                 view.engine.bypassed() ? L"Bypassed" :
                 slot.loading ? L"Loading" : slot.fault ? L"Fault" : nullptr;
             meters[i].update(slot.db, reason);
-            if (stages[i].kind == L"vst3") editors.at(i).IsEnabled(slot.editor);
+            if (stages[i].kind == L"vst3" && editorEnabled[i] != slot.editor) {
+                editorEnabled[i] = slot.editor;
+                editors.at(i).IsEnabled(slot.editor);
+            }
         }
     }
 };

@@ -36,16 +36,24 @@ public:
     }
 
     void apply(float* stereo, unsigned frames) {
-        for (unsigned i = 0; i < frames * 2; ++i) {
-            auto& s = state[i % 2];
-            const double input = stereo[i];
-            const double output = b0 * input + s.x;
-            s.x = b1 * input - a1 * output + s.y;
-            s.y = b2 * input - a2 * output;
-            stereo[i] = float(output);
+        auto s0 = state[0], s1 = state[1];
+        for (unsigned i = 0; i < frames * 2; i += 2) {
+            const double inL = stereo[i];
+            const double outL = b0 * inL + s0.x;
+            s0.x = b1 * inL - a1 * outL + s0.y;
+            s0.y = b2 * inL - a2 * outL;
+            stereo[i] = float(outL);
+
+            const double inR = stereo[i + 1];
+            const double outR = b0 * inR + s1.x;
+            s1.x = b1 * inR - a1 * outR + s1.y;
+            s1.y = b2 * inR - a2 * outR;
+            stereo[i + 1] = float(outR);
         }
-        for (auto& s : state)
-            if (std::abs(s.x) + std::abs(s.y) < 1e-25) s = {};
+        if (std::abs(s0.x) + std::abs(s0.y) < 1e-25) s0 = {};
+        if (std::abs(s1.x) + std::abs(s1.y) < 1e-25) s1 = {};
+        state[0] = s0;
+        state[1] = s1;
     }
 };
 

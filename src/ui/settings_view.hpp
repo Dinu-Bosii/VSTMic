@@ -36,20 +36,34 @@ struct SettingsView : View {
     ProcessMetrics::Snapshot lastMetricsSnap{};
     std::wstring lastStatusText, lastFooterText, lastFooterTip;
     std::filesystem::path destination = vstmic::settingsPath();
+    std::filesystem::path stateDir = vstmic::pluginStateDir();
+    std::unordered_map<std::wstring, std::vector<unsigned char>> pendingStates;
     ULONGLONG saveAt = 0;
     LONG devicesSeen = 0, appliedGeneration = 0;
     bool saveFailed = false;
     std::optional<LONG> retiring;
-    std::string routing;
+
+    struct StageKey {
+        std::wstring kind, path, id;
+        bool enabled = true;
+        bool operator==(const StageKey&) const = default;
+    };
+    struct RoutingKey {
+        std::wstring input, output;
+        std::vector<StageKey> stages;
+        bool operator==(const RoutingKey&) const = default;
+    };
+    RoutingKey routing;
     std::vector<vstmic::Stage> applied;
 
-    static std::string routingKey(vstmic::Session session) {
-        session.inputGain = session.outputGain = 0;
-        for (size_t i = 0; i < session.stages.size() && i < vstmic::EngineClient::slots; ++i)
-            session.stages[i].params = {};
-        return vstmic::serializeSettings(session);
+    static RoutingKey routingKey(const vstmic::Session& session) {
+        RoutingKey key{session.input, session.output, {}};
+        key.stages.reserve(session.stages.size());
+        for (const auto& stage : session.stages)
+            key.stages.push_back({stage.kind, stage.path, stage.id, stage.enabled});
+        return key;
     }
-    std::string routingKey() { return routingKey(draft()); }
+    RoutingKey routingKey() { return routingKey(draft()); }
 
     void publish(const vstmic::Session& session) {
         auto generation = engine.generation();
@@ -94,11 +108,28 @@ struct SettingsView : View {
 
     bool commit(const std::filesystem::path& path, bool closing = false) {
         saveAt = 0;
+        std::vector<std::filesystem::path> written;
         try {
             auto session = draft();
             auto text = vstmic::serializeSettings(session);
             auto next = routingKey(session);
+            if (!pendingStates.empty()) {
+                for (const auto& stage : session.stages) {
+                    if (stage.kind != L"vst3" || stage.id.empty()) continue;
+                    auto it = pendingStates.find(stage.id);
+                    if (it == pendingStates.end() || it->second.empty()) continue;
+                    std::filesystem::create_directories(stateDir);
+                    auto snap = stateDir / (stage.id + L".bin");
+                    std::ofstream out(snap, std::ios::binary | std::ios::trunc);
+                    out.write(reinterpret_cast<const char*>(it->second.data()),
+                              static_cast<std::streamsize>(it->second.size()));
+                    out.close();
+                    if (!out) throw std::runtime_error("Cannot write plugin snapshot");
+                    written.push_back(snap);
+                }
+            }
             vstmic::saveSettings(path, text);
+            pendingStates.clear();
             if (recovering) {
                 engine.setGain(Gain::input, session.inputGain);
                 engine.setGain(Gain::output, session.outputGain);
@@ -119,6 +150,8 @@ struct SettingsView : View {
             notifyError(L"");
             return true;
         } catch (...) {
+            std::error_code ec;
+            for (const auto& p : written) std::filesystem::remove(p, ec);
             saveFailed = true;
             notifyError(L"Save failed · check settings and folder permissions");
             auto retry = get<Button>(L"Apply");
@@ -139,14 +172,15 @@ struct SettingsView : View {
             MessageBoxW(nullptr, L"Settings could not be saved. Check folder permissions.", L"VSTMic", MB_ICONWARNING);
     }
 
-    bool exportConfig(const std::filesystem::path& file, const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+    bool exportConfig(const std::filesystem::path& file, const std::filesystem::path& dir = {}) {
+        const auto& targetDir = dir.empty() ? stateDir : dir;
         try {
             rack.readRows();
             vstmic::Session snapshot;
             snapshot.inputGain = gainDb(get<Slider>(L"MicGain").Value());
             snapshot.outputGain = gainDb(get<Slider>(L"CableGain").Value());
             snapshot.stages = rack.stages;
-            vstmic::exportPreset(file, snapshot, stateDir);
+            vstmic::exportPreset(file, snapshot, targetDir);
             notifyError(L"");
             return true;
         } catch (...) {
@@ -155,7 +189,8 @@ struct SettingsView : View {
         }
     }
 
-    bool importConfig(const std::filesystem::path& file, const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+    bool importConfig(const std::filesystem::path& file, const std::filesystem::path& dir = {}) {
+        const auto& targetDir = dir.empty() ? stateDir : dir;
         std::vector<std::filesystem::path> written;
         auto cleanup = [&] {
             std::error_code ec;
@@ -167,9 +202,6 @@ struct SettingsView : View {
             notifyError(L"Invalid configuration file.");
             return false;
         }
-        rack.onResetPlugin = [this](size_t live, const std::wstring& id) {
-            resetPluginInstance(live, id);
-        };
         rack.discover();
         auto resolvePlugin = [&](const std::wstring& filename, bool& found) -> std::wstring {
             for (const auto& item : rack.catalog) {
@@ -197,6 +229,7 @@ struct SettingsView : View {
 
         const bool willCommit = !engine.preview() && !recovering && routingView.selected();
         std::vector<vstmic::Stage> nextStages;
+        std::unordered_map<std::wstring, std::vector<unsigned char>> nextPending;
         nextStages.reserve(preset.stages.size());
         size_t missing = 0;
         try {
@@ -206,20 +239,20 @@ struct SettingsView : View {
                     bool found = false;
                     stage.path = resolvePlugin(item.stage.path, found);
                     if (!found) ++missing;
-                    GUID id{};
-                    wchar_t text[40]{};
-                    check_hresult(CoCreateGuid(&id));
-                    StringFromGUID2(id, text, 40);
-                    stage.id.assign(text + 1, 36);
-                    if (willCommit && !item.state.empty()) {
-                        std::filesystem::create_directories(stateDir);
-                        auto snap = stateDir / (stage.id + L".bin");
-                        std::ofstream out(snap, std::ios::binary | std::ios::trunc);
-                        out.write(reinterpret_cast<const char*>(item.state.data()),
-                                  static_cast<std::streamsize>(item.state.size()));
-                        out.close();
-                        if (!out) throw std::runtime_error("Cannot write plugin snapshot");
-                        written.push_back(snap);
+                    stage.id = vstmic::newGuidString();
+                    if (!item.state.empty()) {
+                        if (willCommit) {
+                            std::filesystem::create_directories(targetDir);
+                            auto snap = targetDir / (stage.id + L".bin");
+                            std::ofstream out(snap, std::ios::binary | std::ios::trunc);
+                            out.write(reinterpret_cast<const char*>(item.state.data()),
+                                      static_cast<std::streamsize>(item.state.size()));
+                            out.close();
+                            if (!out) throw std::runtime_error("Cannot write plugin snapshot");
+                            written.push_back(snap);
+                        } else {
+                            nextPending[stage.id] = item.state;
+                        }
                     }
                 }
                 nextStages.push_back(std::move(stage));
@@ -233,6 +266,7 @@ struct SettingsView : View {
         try { rack.readRows(); } catch (...) {}
         auto prevStages = rack.stages;
         auto prevLive = rack.liveIndex;
+        auto prevPending = pendingStates;
         auto prevIn = get<Slider>(L"MicGain").Value();
         auto prevOut = get<Slider>(L"CableGain").Value();
         auto restore = [&] {
@@ -240,6 +274,7 @@ struct SettingsView : View {
             importing = true;
             rack.stages = std::move(prevStages);
             rack.liveIndex = std::move(prevLive);
+            pendingStates = std::move(prevPending);
             get<Slider>(L"MicGain").Value(prevIn);
             get<Slider>(L"CableGain").Value(prevOut);
             rack.rebuild();
@@ -253,6 +288,8 @@ struct SettingsView : View {
         try {
             rack.stages = std::move(nextStages);
             rack.liveIndex.assign(rack.stages.size(), vstmic::EngineClient::slots);
+            pendingStates = willCommit ? std::unordered_map<std::wstring, std::vector<unsigned char>>{}
+                                       : std::move(nextPending);
             get<Slider>(L"MicGain").Value(preset.inputGain);
             get<Slider>(L"CableGain").Value(preset.outputGain);
             rack.rebuild();
@@ -281,12 +318,14 @@ struct SettingsView : View {
     }
 
     void resetPluginInstance(size_t live, const std::wstring& id,
-                             const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+                             const std::filesystem::path& dir = {}) {
+        const auto& targetDir = dir.empty() ? stateDir : dir;
         if (engine.preview() || id.empty()) return;
+        pendingStates.erase(id);
         engine.discardEditorState(live);
         std::error_code ec;
         for (auto ext : {L".bin", L".bin.bak", L".bin.tmp"})
-            std::filesystem::remove(stateDir / (id + ext), ec);
+            std::filesystem::remove(targetDir / (id + ext), ec);
         if (engine.active()) {
             retiring = engine.generation();
             restartAudio();

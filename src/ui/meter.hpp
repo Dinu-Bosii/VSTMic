@@ -43,21 +43,19 @@ struct StageMeter {
             tick.Height(i % 6 ? 2 : 4);
             tick.Background(ink);
         }
+        TextBlock minusProbe;
+        minusProbe.FontFamily(font);
+        minusProbe.FontSize(11);
+        minusProbe.Text(L"-");
+        minusProbe.Measure({100, 100});
+        const double minusWidth = minusProbe.DesiredSize().Width;
         for (int db : {-96, -66, -36, -30, -24, -18, -12, -6, 0}) {
             const int i = boundary(db);
             Canvas origin;
             anchor(origin, i, routing ? 0 : 2);
             TextBlock label;
-            label.SizeChanged([db, font](auto const& sender, SizeChangedEventArgs const& args) {
-                double shift = 0;
-                if (db < 0) {
-                    TextBlock probe;
-                    probe.FontFamily(font);
-                    probe.FontSize(11);
-                    probe.Text(L"-");
-                    probe.Measure({100, 100});
-                    shift = probe.DesiredSize().Width;
-                }
+            const double shift = db < 0 ? minusWidth : 0;
+            label.SizeChanged([shift](auto const& sender, SizeChangedEventArgs const& args) {
                 Canvas::SetLeft(sender.template as<TextBlock>(), (1.0 - args.NewSize().Width - shift) / 2);
             });
             label.FontFamily(font);

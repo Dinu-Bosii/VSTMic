@@ -15,13 +15,11 @@ private:
     std::array<float, limit + 2*window> input{}, output{};
     unsigned count = 0;
 
-    std::optional<unsigned> estimate(unsigned start) const {
+    std::optional<unsigned> estimate(unsigned start,
+                                     const std::array<double, limit + 2 * window + 1>& prefix) const {
         double energy = 0;
         for (unsigned i = start; i < start + window; ++i) energy += double(output[i]) * output[i];
         if (energy < 1e-6) return {};
-        std::array<double, limit + 2 * window + 1> prefix{};
-        for (unsigned i = 0; i < start + window; ++i)
-            prefix[i + 1] = prefix[i] + double(input[i]) * input[i];
         double best = 0;
         std::array<float, limit + 1> scores{};
         unsigned delay = 0;
@@ -53,8 +51,11 @@ public:
         return count == input.size();
     }
     std::optional<unsigned> measure() {
-        auto a = estimate(limit);
-        auto b = a ? estimate(limit + window) : std::nullopt;
+        std::array<double, limit + 2 * window + 1> prefix{};
+        for (unsigned i = 0; i < limit + 2 * window; ++i)
+            prefix[i + 1] = prefix[i] + double(input[i]) * input[i];
+        auto a = estimate(limit, prefix);
+        auto b = a ? estimate(limit + window, prefix) : std::nullopt;
         input.fill(0);
         output.fill(0);
         reset();
