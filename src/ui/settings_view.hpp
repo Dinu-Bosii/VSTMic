@@ -59,8 +59,11 @@ struct SettingsView : View {
     static RoutingKey routingKey(const vstmic::Session& session) {
         RoutingKey key{session.input, session.output, {}};
         key.stages.reserve(session.stages.size());
-        for (const auto& stage : session.stages)
-            key.stages.push_back({stage.kind, stage.path, stage.id, stage.enabled});
+        for (size_t i = 0; i < session.stages.size(); ++i) {
+            const auto& stage = session.stages[i];
+            key.stages.push_back({stage.kind, stage.path, stage.id,
+                                  i < vstmic::EngineClient::slots ? true : stage.enabled});
+        }
         return key;
     }
     RoutingKey routingKey() { return routingKey(draft()); }
@@ -69,16 +72,28 @@ struct SettingsView : View {
         auto generation = engine.generation();
         if (retiring == generation || recovering || !engine.active() || routingKey(session) != routing ||
             session.stages.size() != applied.size()) return;
-        for (size_t i = 0; i < applied.size(); ++i) {
+        for (size_t i = 0; i < applied.size() && i < vstmic::EngineClient::slots; ++i) {
             const auto& stage = session.stages[i];
-            if (!stage.enabled || stage.kind == L"vst3") continue;
-            for (auto& f : vstmic::fields) {
-                if (f.kind == stage.kind && (generation != appliedGeneration ||
-                    stage.params.*f.value != applied[i].params.*f.value)) {
-                    if (!engine.adjust(i, stage.params, generation)) return;
-                    applied[i].params = stage.params;
-                    break;
+            const bool reenabled = stage.enabled && !applied[i].enabled;
+            if (stage.enabled && stage.kind != L"vst3") {
+                bool changed = reenabled || generation != appliedGeneration;
+                if (!changed) {
+                    for (auto& f : vstmic::fields) {
+                        if (f.kind == stage.kind && stage.params.*f.value != applied[i].params.*f.value) {
+                            changed = true;
+                            break;
+                        }
+                    }
                 }
+                if (changed) {
+                    if (!engine.adjust(i, stage.params, generation)) continue;
+                    applied[i].params = stage.params;
+                }
+            }
+            if (generation != appliedGeneration || stage.enabled != applied[i].enabled) {
+                if (!engine.setStageEnabled(i, stage.enabled, generation)) continue;
+                applied[i].enabled = stage.enabled;
+                if (i < rack.liveEnabled.size()) rack.liveEnabled[i] = stage.enabled;
             }
         }
         appliedGeneration = generation;

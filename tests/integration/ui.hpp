@@ -73,6 +73,28 @@ void verifySettings(SettingsView& view) {
     view.saveIfDue(2700);
     if (!peer.state->params[0].read(seen, values, 2) || values.highPassHz != 111 || restarts != 1)
         throw hresult_error(E_FAIL, L"Reapply live edit after restart without another restart");
+    {
+        auto toggle = view.rack.rows[0].FindName(L"Power").as<ToggleButton>();
+        bool wasEnabled = toggle.IsChecked().Value();
+        toggle.IsChecked(!wasEnabled);
+        view.updateSave(2800);
+        view.saveIfDue(3500);
+        if (bool(peer.state->stage[0].enabled) == wasEnabled || restarts != 1)
+            throw hresult_error(E_FAIL, L"Live stage toggle should not restart engine");
+        // Edit built-in parameter while disabled, autosave, then re-enable: new value must be republished.
+        view.rack.controls[0][0].first.Value(145);
+        view.updateSave(3600);
+        view.saveIfDue(4300);
+        toggle.IsChecked(wasEnabled);
+        view.updateSave(4400);
+        view.saveIfDue(5100);
+        if (bool(peer.state->stage[0].enabled) != wasEnabled || restarts != 1 ||
+            !peer.state->params[0].read(seen, values, 2) || values.highPassHz != 145)
+            throw hresult_error(E_FAIL, L"Re-enable should republish edited built-in parameter");
+        view.rack.controls[0][0].first.Value(111);
+        view.updateSave(5200);
+        view.saveIfDue(5900);
+    }
     view.rack.controls[0][0].first.Value(112);
     view.flushOnClose();
     if (vstmic::readSettings(view.destination).stages[0].params.highPassHz != 112)

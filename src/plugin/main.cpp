@@ -53,7 +53,24 @@ static void serve(Channel& ipc, IComponent* component, Editor& editor) {
         SetEvent(ipc.ready.value);
         while (WaitForSingleObject(ipc.request.value, INFINITE) == WAIT_OBJECT_0) {
             auto n = block.frames;
-            if (!n || n > Block::limit) break;
+            if (!n) {
+                editor.parameterChanged.store(false);
+                params.clearQueue();
+                editor.changes.transferChangesTo(params);
+                if (params.getParameterCount() > 0) {
+                    constexpr unsigned flushFrames = 64;
+                    data.numSamples = flushFrames;
+                    input.silenceFlags = output.silenceFlags = 0;
+                    std::fill_n(in[0], flushFrames, 0.f);
+                    std::fill_n(in[1], flushFrames, 0.f);
+                    std::fill_n(out[0], flushFrames, 0.f);
+                    std::fill_n(out[1], flushFrames, 0.f);
+                    data.inputParameterChanges = &params;
+                    processor->process(data);
+                }
+                break;
+            }
+            if (n > Block::limit) break;
             if (editor.takeLatencyChange()) {
                 processor->setProcessing(false);
                 SetEvent(requestChange.value);

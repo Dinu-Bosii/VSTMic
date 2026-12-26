@@ -45,6 +45,11 @@ public:
         state().params[index].publish(settings, engine);
         return generation() == engine && active();
     }
+    bool setStageEnabled(size_t index, bool enabled, LONG engine) {
+        if (index >= slots || !active() || state().test || generation() != engine) return false;
+        state().stage[index].enabled = enabled ? 1 : 0;
+        return generation() == engine && active();
+    }
 
     struct Latency {
         unsigned pluginFrames = 0;

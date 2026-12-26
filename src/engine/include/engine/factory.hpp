@@ -13,7 +13,7 @@ inline Processor createProcessor(const Stage& stage) {
     if (stage.kind == L"shelf") return Biquad::highShelf(p.shelfHz, p.shelfDb);
     if (stage.kind == L"compressor") return Compressor(p);
     if (stage.kind != L"vst3") throw std::invalid_argument("Unknown effect");
-    return std::make_unique<Effect>(stage.path, L"VSTMic.Plugin.exe", stage.id);
+    return std::make_unique<Effect>(stage.path, L"VSTMic.Plugin.exe", stage.id, stage.enabled);
 }
 
 }

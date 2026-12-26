@@ -101,5 +101,41 @@ int main(int argc, char** argv) {
     if (offline.plugins[0].present || !offline.plugins[1].present || offline.plugins[2].present ||
         offline.plugins[1].offline != 8 || offline.plugins[1].processed || !offline.stage[1].fault)
         return 19;
+    // Live built-in toggle off/on crossfades and bypasses without rebuilding SignalChain.
+    {
+        State toggleState{};
+        auto toggleCfg = parseSettings("{}");
+        toggleCfg.stages[0].enabled = false;
+        toggleCfg.stages[1].enabled = false;
+        toggleCfg.stages[2].enabled = true;
+        toggleCfg.stages[2].params.ratio = 1;
+        toggleCfg.stages[2].params.makeupDb = -20;
+        SignalChain toggleChain(toggleState, toggleCfg, true);
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        if (std::abs(samples.back() - 0.1f) > 0.001f) return 31;
+        toggleState.stage[2].enabled = 0;
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        if (!(samples.front() < 0.2f && std::abs(samples.back() - 1.f) < 0.001f)) return 32;
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        if (samples.front() != 1.f || samples.back() != 1.f) return 33;
+        toggleState.stage[2].enabled = 1;
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        if (!(samples.front() > 0.99f && std::abs(samples.back() - 0.1f) < 0.001f)) return 34;
+        // Edit while disabled, then re-enable: first enabled packet must apply new makeupDb.
+        toggleState.stage[2].enabled = 0;
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        auto updated = toggleCfg.stages[2].params;
+        updated.makeupDb = -6;
+        toggleState.params[2].publish(updated, 0);
+        toggleState.stage[2].enabled = 1;
+        samples.fill(1.f);
+        toggleChain.process(samples.data(), 480);
+        if (!(samples.front() > 0.99f && std::abs(samples.back() - 0.501187f) < 0.005f)) return 35;
+    }
     return 0;
 }

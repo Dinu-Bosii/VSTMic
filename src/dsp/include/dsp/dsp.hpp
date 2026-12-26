@@ -35,6 +35,8 @@ public:
                 u-v*c+t, 2*(v-u*c), u-v*c-t};
     }
 
+    void reset() { state[0] = state[1] = {}; }
+
     void apply(float* stereo, unsigned frames) {
         auto s0 = state[0], s1 = state[1];
         for (unsigned i = 0; i < frames * 2; i += 2) {
@@ -64,6 +66,7 @@ class Compressor {
 
 public:
     void inheritEnvelope(const Compressor& old) { envelope = old.envelope; }
+    void reset() { envelope = 0; }
 
     explicit Compressor(const Settings& s)
         : threshold(std::pow(10., s.thresholdDb / 20)), slope(1 / s.ratio - 1),

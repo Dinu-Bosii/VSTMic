@@ -94,6 +94,13 @@ public:
 
     LONG stateWarning() const { return ReadAcquire(&ipc.block->stateWarning); }
     LONG editor() const { return ipc.block->editor; }
+    bool alive() const { return process && WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }
+    void pollPending() { if (pendingSince && wait(0)) pendingSince = 0; }
+    DWORD pid() const { return process ? GetProcessId(process) : 0; }
+    bool editorVisible() const {
+        auto h = static_cast<HWND>(LongToHandle(editor()));
+        return h && IsWindowVisible(h) != FALSE;
+    }
     unsigned latency() const { return unsigned(ReadAcquire(&ipc.block->latency)); }
     unsigned parameterRevision() const { return unsigned(ReadAcquire(&ipc.block->parameterRevision)); }
     unsigned revision() const { return unsigned(ReadAcquire(&ipc.block->latencyRevision)); }
@@ -114,11 +121,16 @@ class Effect {
     std::wstring path, executable, instance;
     std::unique_ptr<Worker> worker;
     std::atomic<bool> online{false};
-    std::atomic<bool> initializing{true};
+    std::atomic<bool> initializing{false};
+    std::atomic<bool> desiredEnabled{true};
+    std::atomic<LONG> editorHwnd{0};
+    std::atomic<DWORD> activeWorkerPid{0};
+    const DWORD idleGraceMs;
     Handle failed{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
     Handle cancel{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     Handle initialized{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     Handle observation{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+    Handle stateChanged{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
     std::unique_ptr<DelayProbe> probe = std::make_unique<DelayProbe>();
     std::unique_ptr<StageDelay> alignment = std::make_unique<StageDelay>();
     std::array<float, 2 * Block::limit> dry{};
@@ -127,18 +139,79 @@ class Effect {
     std::atomic<bool> measuring{false};
     std::optional<unsigned> measured;
     bool awaiting = false, calibrated = false, newWorker = false;
+    std::atomic<bool> resumedWarm{false};
+    bool lastEnabled = true;
     unsigned parameterRevision = 0, revision = 0, generation = 0, observedGeneration = 0;
     unsigned cooldown = 0, retryDelay = 48000, delay = 0, previousReport = 0;
     std::jthread manager;
 
-    bool waitForFailure() {
-        HANDLE events[]{cancel.value, failed.value, observation.value};
+    void resetWorker() {
+        editorHwnd.store(0);
+        activeWorkerPid.store(0);
+        worker.reset();
+    }
+
+    bool waitWhileDisabled() {
+        HANDLE events[]{cancel.value, stateChanged.value};
+        if (worker) {
+            ULONGLONG idleSince = GetTickCount64();
+            const DWORD pollMs = std::max<DWORD>(20, std::min<DWORD>(200, idleGraceMs / 4));
+            for (;;) {
+                auto result = WaitForMultipleObjects(2, events, FALSE, pollMs);
+                if (result == WAIT_OBJECT_0) return false;
+                if (desiredEnabled.load(std::memory_order_acquire)) return true;
+                if (!worker->alive()) {
+                    resetWorker();
+                    break;
+                }
+                worker->pollPending();
+                editorHwnd.store(worker->editor());
+                if (worker->editorVisible()) {
+                    idleSince = GetTickCount64();
+                } else if (GetTickCount64() - idleSince >= idleGraceMs) {
+                    resetWorker();
+                    break;
+                }
+            }
+        }
         for (;;) {
-            auto result = WaitForMultipleObjects(3, events, FALSE, INFINITE);
-            if (result == WAIT_OBJECT_0 + 1) return true;
-            if (result != WAIT_OBJECT_0 + 2) return false;
-            measured = probe->measure();
-            measuring.store(false);
+            auto result = WaitForMultipleObjects(2, events, FALSE, INFINITE);
+            if (result == WAIT_OBJECT_0) return false;
+            if (desiredEnabled.load(std::memory_order_acquire)) return true;
+        }
+    }
+
+    enum class WaitResult { cancelled, failed, disabled, resume };
+    WaitResult waitForFailure() {
+        HANDLE events[]{cancel.value, failed.value, observation.value, stateChanged.value};
+        for (;;) {
+            auto result = WaitForMultipleObjects(4, events, FALSE, INFINITE);
+            if (result == WAIT_OBJECT_0 + 1) return WaitResult::failed;
+            if (result == WAIT_OBJECT_0 + 2) {
+                measured = probe->measure();
+                measuring.store(false);
+                continue;
+            }
+            if (result == WAIT_OBJECT_0 + 3) {
+                if (!online.load(std::memory_order_acquire))
+                    return desiredEnabled.load(std::memory_order_acquire) ? WaitResult::resume : WaitResult::disabled;
+                continue;
+            }
+            return WaitResult::cancelled;
+        }
+    }
+
+    bool waitRetry(DWORD delayMs) {
+        if (!desiredEnabled.load(std::memory_order_acquire)) return true;
+        HANDLE events[]{cancel.value, stateChanged.value};
+        auto start = GetTickCount64();
+        for (;;) {
+            auto elapsed = GetTickCount64() - start;
+            if (elapsed >= delayMs) return true;
+            auto result = WaitForMultipleObjects(2, events, FALSE, DWORD(delayMs - elapsed));
+            if (result == WAIT_OBJECT_0) return false;
+            if (result == WAIT_OBJECT_0 + 1 && !desiredEnabled.load(std::memory_order_acquire))
+                return true;
         }
     }
 
@@ -148,41 +221,72 @@ class Effect {
             float silence[960]{};
             if (worker->wait(30000, cancel.value) && worker->processBlock(silence, 480, 2000, cancel.value)) {
                 std::wcout << path << L" ready, latency in samples: " << worker->latency() << std::endl;
+                editorHwnd.store(worker->editor());
+                activeWorkerPid.store(worker->pid());
                 newWorker = true;
-                online = true;
+                online.store(true, std::memory_order_release);
                 return true;
             }
         } catch (const std::exception& e) {
             std::cerr << e.what() << '\n';
         }
-        worker.reset();
+        resetWorker();
         std::wcerr << L"Bypassed " << path << L'\n';
         return false;
     }
 
 public:
-    LONG stateWarning() const { return online ? worker->stateWarning() : 0; }
-    LONG editor() const { return online ? worker->editor() : 0; }
+    LONG stateWarning() const { return online.load(std::memory_order_acquire) ? worker->stateWarning() : 0; }
+    LONG editor() const { return editorHwnd.load(); }
+    DWORD workerPid() const { return activeWorkerPid.load(); }
     // Written by the DSP thread and read only after it joins.
     unsigned processed = 0, bypassed = 0;
     unsigned offline = 0, noBudget = 0, pendingReply = 0, failedWorker = 0;
     std::wstring label() const { return std::filesystem::path(path).stem().wstring(); }
-    explicit Effect(std::wstring file, std::wstring binary = L"VSTMic.Plugin.exe", std::wstring id = {})
-        : path(std::move(file)), executable(std::move(binary)), instance(std::move(id)) {
+    explicit Effect(std::wstring file, std::wstring binary = L"VSTMic.Plugin.exe",
+                    std::wstring id = {}, bool initialEnabled = true, DWORD graceMs = 20000)
+        : path(std::move(file)), executable(std::move(binary)), instance(std::move(id)),
+          initializing(initialEnabled), desiredEnabled(initialEnabled), idleGraceMs(graceMs),
+          lastEnabled(initialEnabled) {
         manager = std::jthread([this](std::stop_token stop) {
             unsigned failures = 0;
-            while (!stop.stop_requested()) {
-                bool started = load();
-                initializing.store(false);
+            if (!desiredEnabled.load(std::memory_order_acquire)) {
                 SetEvent(initialized.value);
+                if (!waitWhileDisabled()) return;
+            }
+            while (!stop.stop_requested()) {
+                if (!desiredEnabled.load(std::memory_order_acquire)) {
+                    if (!waitWhileDisabled()) return;
+                    continue;
+                }
+                bool started = false;
+                if (worker && worker->alive()) {
+                    resumedWarm.store(true, std::memory_order_release);
+                    initializing.store(false);
+                    online.store(true, std::memory_order_release);
+                    started = true;
+                } else {
+                    resetWorker();
+                    initializing.store(true);
+                    started = load();
+                    initializing.store(false);
+                    SetEvent(initialized.value);
+                }
                 if (started) {
                     auto since = GetTickCount64();
-                    if (!waitForFailure()) return;
+                    auto result = waitForFailure();
+                    if (result == WaitResult::cancelled) return;
                     if (GetTickCount64() - since >= 60000) failures = 0;
-                    worker.reset();
+                    if (result == WaitResult::resume) continue;
+                    if (result == WaitResult::disabled) {
+                        if (!waitWhileDisabled()) return;
+                        continue;
+                    }
+                    resetWorker();
                 }
+                if (!desiredEnabled.load(std::memory_order_acquire)) continue;
                 constexpr DWORD delays[]{0, 1000, 5000, 15000, 60000, 300000};
-                if (WaitForSingleObject(cancel.value, delays[failures]) != WAIT_TIMEOUT) return;
+                if (!waitRetry(delays[failures])) return;
                 if (failures + 1 < std::size(delays)) ++failures;
             }
         });
@@ -212,13 +316,34 @@ public:
         return false;
     }
 
-    unsigned latency() const { return delay; }
+    unsigned latency() const { return lastEnabled ? delay : 0; }
     bool hasMeasurement() const { return calibrated; }
     bool loading() const { return initializing.load(); }
 
-    bool process(float* samples, unsigned frames, DWORD budgetMs) {
+    bool process(float* samples, unsigned frames, DWORD budgetMs, bool enabled = true) {
         if (!frames || frames > Block::limit) return false;
         std::copy_n(samples, 2*frames, dry.data());
+        if (!enabled) {
+            desiredEnabled.store(false, std::memory_order_release);
+            if (online.load(std::memory_order_acquire)) {
+                online.store(false, std::memory_order_release);
+                SetEvent(stateChanged.value);
+            } else if (lastEnabled) {
+                SetEvent(stateChanged.value);
+            }
+            lastEnabled = false;
+            if (!awaiting) probe->reset();
+            alignment->mix(dry.data(), samples, frames, 0, false);
+            return false;
+        }
+        if (!lastEnabled) {
+            lastEnabled = true;
+            desiredEnabled.store(true, std::memory_order_release);
+            SetEvent(stateChanged.value);
+        }
+        if (online.load(std::memory_order_acquire) && resumedWarm.exchange(false, std::memory_order_acquire)) {
+            alignment->refill();
+        }
         bool success = apply(samples, frames, budgetMs);
         if (success && (newWorker || revision != worker->revision())) {
             const auto reported = worker->latency();

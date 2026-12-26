@@ -62,7 +62,7 @@ struct State {
     Counter inputDb, outputDb;
     Counter inputGain, outputGain; // Tenths of a dB
     static constexpr size_t slots = 256;
-    struct Meter { Counter db, editor, fault; } stage[slots];
+    struct Meter { Counter db, editor, fault, enabled; } stage[slots];
     SharedWord<Phase> phase;
     Counter captured, completed, fallbackFrames, underruns, stateWarning;
     Counter queueLost, expired, dropped;
@@ -89,7 +89,7 @@ struct State {
 };
 
 static_assert(std::is_standard_layout_v<State> && std::is_trivially_destructible_v<State>);
-static_assert(sizeof(State) == (22 + (13 + std::size(fields)) * State::slots) * sizeof(LONG));
+static_assert(sizeof(State) == (22 + (14 + std::size(fields)) * State::slots) * sizeof(LONG));
 
 // Sample once per supervisor tick. Packet progress is independent of audio level.
 struct Progress {
@@ -152,7 +152,7 @@ struct Control {
     Handle mapping;
     State* state;
     Control(const wchar_t* name, bool owner)
-        : Control(std::wstring(name) + L".v3", owner) {}
+        : Control(std::wstring(name) + L".v4", owner) {}
 private:
     Control(const std::wstring& name, bool owner)
         : mapping(owner ? CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,

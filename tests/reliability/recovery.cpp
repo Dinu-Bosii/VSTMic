@@ -45,6 +45,54 @@ int simulate(const wchar_t* name) {
 
 // Force the DSP thread to miss the playback deadline with two suspended
 // workers. No hardware clock or assumptions about scheduler timing required.
+int checkHybridStandby() {
+    Effect effect(L"mock", L"recovery_test.exe", {}, false, 400);
+    Sleep(80);
+    if (effect.workerPid() != 0 || effect.loading() || effect.latency() != 0) return 40;
+    float packet[960]{};
+    std::fill_n(packet, 960, 0.5f);
+    if (effect.process(packet, 480, 100, false) || packet[0] != 0.5f || effect.workerPid() != 0) return 41;
+    // Enable: spawns a worker.
+    effect.process(packet, 480, 100, true);
+    auto waitUntil = [](auto&& pred, DWORD timeoutMs) {
+        auto start = GetTickCount64();
+        while (!pred()) {
+            if (GetTickCount64() - start >= timeoutMs) return false;
+            Sleep(20);
+        }
+        return true;
+    };
+    if (!waitUntil([&] { return effect.workerPid() != 0 && !effect.loading(); }, 5000)) return 42;
+    const DWORD pid1 = effect.workerPid();
+    std::fill_n(packet, 960, 0.5f);
+    if (!effect.process(packet, 480, 1000, true) || packet[958] != 0.25f) return 43;
+    // Disable: bypasses immediately, drops latency to 0, keeps worker warm for 400 ms.
+    std::fill_n(packet, 960, 0.75f);
+    if (effect.process(packet, 480, 1000, false) || effect.latency() != 0 || effect.workerPid() != pid1) return 44;
+    // Re-enable within grace window: reuses the same warm worker PID.
+    Sleep(150);
+    if (effect.workerPid() != pid1) return 45;
+    std::fill_n(packet, 960, 0.5f);
+    effect.process(packet, 480, 1000, true);
+    if (!waitUntil([&] {
+        std::fill_n(packet, 960, 0.5f);
+        return effect.process(packet, 480, 1000, true) && packet[958] == 0.25f;
+    }, 1000)) return 46;
+    if (effect.workerPid() != pid1) return 47;
+    // Rapid disable -> re-enable before the manager wakes must still resume the warm worker.
+    effect.process(packet, 480, 1000, false);
+    effect.process(packet, 480, 1000, true);
+    if (!waitUntil([&] {
+        std::fill_n(packet, 960, 0.5f);
+        return effect.process(packet, 480, 1000, true) && packet[958] == 0.25f;
+    }, 1000)) return 49;
+    if (effect.workerPid() != pid1) return 50;
+    // Disable again and wait past the 400 ms grace window for graceful shutdown.
+    effect.process(packet, 480, 1000, false);
+    if (!waitUntil([&] { return effect.workerPid() == 0; }, 2000)) return 48;
+    return 0;
+}
+
 int checkContinuity() {
     Effect first(L"mock", L"recovery_test.exe"), second(L"mock", L"recovery_test.exe");
     if (!first.waitUntilLoaded() || !second.waitUntilLoaded()) return 9;
@@ -248,6 +296,7 @@ int wmain(int argc, wchar_t** argv) {
             if (auto result = checkOutput(fallback, mode)) return result;
     if (auto result = checkRouting()) return result;
     if (auto result = checkContinuity()) return result;
+    if (auto result = checkHybridStandby()) return result;
     auto before = GetTickCount64();
     {
         Effect slow(L"slow", L"recovery_test.exe");
