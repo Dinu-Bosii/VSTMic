@@ -46,5 +46,5 @@ add_dependencies(VSTMic VSTMic.UI)
 
 foreach(app IN ITEMS VSTMic VSTMic.UI VSTMic.Engine VSTMic.Plugin)
     target_sources(${app} PRIVATE "${PROJECT_SOURCE_DIR}/assets/VSTMic.rc")
-    target_include_directories(${app} PRIVATE "${PROJECT_SOURCE_DIR}/assets")
+    target_include_directories(${app} PRIVATE "${PROJECT_SOURCE_DIR}/assets" "${CMAKE_BINARY_DIR}/generated")
 endforeach()

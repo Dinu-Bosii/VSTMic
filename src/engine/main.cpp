@@ -1,6 +1,7 @@
 #include "engine/chain.hpp"
 #include "engine/output.hpp"
 #include "platform/windows/wasapi.hpp"
+#include "vstmic/version.h"
 using namespace vstmic;
 
 HANDLE stopEvent;
@@ -76,6 +77,10 @@ int route(IMMDevice* mic, IMMDevice* cable, unsigned probe, bool effects, State&
 }
 
 int run(int argc, wchar_t** argv) {
+    if (argc == 2 && (argv[1] == L"--version"sv || argv[1] == L"-v"sv)) {
+        std::wcout << L"VSTMic " VSTMIC_VERSION_WSTR L"\n";
+        return 0;
+    }
     ComPtr<IMMDeviceEnumerator> enumerator;
     check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                            IID_PPV_ARGS(&enumerator)));

@@ -33,6 +33,7 @@ GitHub Releases are currently unsigned. If Windows SmartScreen prompts on `VSTMi
 - **Live status bar.** Click `WASAPI / 48 kHz / Stereo` in the bottom right to toggle estimated processing latency, CPU usage, and memory across all VSTMic processes. Hover the readout for a process breakdown.
 - **Tray, alerts, and recovery.** Clicking the caption minimize button hides VSTMic to the tray while audio keeps running. Closing the main window quits VSTMic and releases all devices. When a selected input or output device disconnects, VSTMic pauses audio, shows a tray notification that opens Settings when clicked, preserves mute and bypass state, and reconnects when the device returns without switching microphones.
 - **Preview mode.** Quit VSTMic and run `VSTMic.exe --preview` to inspect the window without opening audio devices or saving edits.
+- **Version check.** Run `VSTMic.exe --version` or `VSTMic.Engine.exe --version` to print the installed version. It also appears in the tray menu, diagnostics report, status-bar tooltip, and Explorer file properties.
 
 ## Troubleshooting
 

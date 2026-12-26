@@ -1,5 +1,6 @@
 #pragma once
 #include "view.hpp"
+#include "vstmic/version.h"
 #include <optional>
 #include "rack.hpp"
 #include "routing.hpp"
@@ -467,7 +468,7 @@ struct SettingsView : View {
         std::wstring text, tip;
         if (!showMetrics) {
             text = L"WASAPI   /   48 kHz   /   Stereo";
-            tip = L"WASAPI shared mode · 48 kHz · Stereo\nClick to show live latency, CPU, and memory";
+            tip = L"VSTMic " VSTMIC_VERSION_WSTR L" · WASAPI shared mode · 48 kHz · Stereo\nClick to show live latency, CPU, and memory";
         } else {
             const bool activeNow = engine.active();
             const bool sampleDue = force || !lastMetricsAt || now - lastMetricsAt >= 1500;
@@ -497,7 +498,7 @@ struct SettingsView : View {
                 const wchar_t* tag = !lat.pluginCount ? L"no VST3s" :
                                      lat.allMeasured ? L"measured" : L"includes unconfirmed";
                 swprintf_s(tipBuf,
-                           L"Estimated processing latency: ~%.1f ms (30.0 ms buffer + %.1f ms plugins, %s; excludes OS/device I/O)\n"
+                           L"VSTMic " VSTMIC_VERSION_WSTR L" · Estimated processing latency: ~%.1f ms (30.0 ms buffer + %.1f ms plugins, %s; excludes OS/device I/O)\n"
                            L"Processes: %u (%u VST3 workers) · %s · %s private (%s working set)\n"
                            L"Click to show audio format",
                            estMs, pluginMs, tag, snap.processes, snap.workers, cpuBuf, memBuf, wsBuf);
@@ -506,7 +507,7 @@ struct SettingsView : View {
                 text = std::wstring(L"Audio off   /   ") + cpuBuf + L"   /   " + memBuf;
                 wchar_t tipBuf[256]{};
                 swprintf_s(tipBuf,
-                           L"Audio engine inactive\n"
+                           L"VSTMic " VSTMIC_VERSION_WSTR L" · Audio engine inactive\n"
                            L"Processes: %u (%u VST3 workers) · %s · %s private (%s working set)\n"
                            L"Click to show audio format",
                            snap.processes, snap.workers, cpuBuf, memBuf, wsBuf);

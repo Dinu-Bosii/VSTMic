@@ -12,6 +12,7 @@
 #include "tray/retry.hpp"
 #include "tray/relaunch.hpp"
 #include "tray/shell.hpp"
+#include "vstmic/version.h"
 #include <shellapi.h>
 #include <wrl/implements.h>
 #include <filesystem>
@@ -353,14 +354,15 @@ class Tray {
 
     void menu() {
         auto popup = CreatePopupMenu();
-        AppendMenuW(popup, MF_DISABLED, 0, status.c_str());
+        auto header = L"VSTMic " VSTMIC_VERSION_WSTR L"  |  " + status;
+        AppendMenuW(popup, MF_DISABLED, 0, header.c_str());
         if (child && state.active) {
             auto levels = L"Mic  " + level(state.inputDb) + L"     Output  " +
                           ((state.mute || testing) ? L"silent" : level(state.outputDb));
             AppendMenuW(popup, MF_DISABLED, 0, levels.c_str());
         }
         Diagnostics snapshot(state);
-        auto report = L"VSTMic  |  " + status + L"\r\nEngine launches    " + std::to_wstring(launches) +
+        auto report = L"VSTMic " VSTMIC_VERSION_WSTR L"  |  " + status + L"\r\nEngine launches    " + std::to_wstring(launches) +
                       L"\r\nLatest engine\r\n" + snapshot.text();
         if (!previousReport.empty()) report += L"\r\nPrevious engine with audio\r\n" + previousReport;
 
@@ -553,6 +555,17 @@ int run(HINSTANCE instance, bool testing, bool preview, bool background) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command, int) {
+    if (std::wstring_view(command) == L"--version" || std::wstring_view(command) == L"-v") {
+        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+            constexpr char line[] = "VSTMic " VSTMIC_VERSION_STR "\r\n";
+            DWORD written = 0;
+            WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line, sizeof(line) - 1, &written, nullptr);
+            FreeConsole();
+        } else {
+            MessageBoxW(nullptr, L"VSTMic " VSTMIC_VERSION_WSTR, L"VSTMic", MB_ICONINFORMATION);
+        }
+        return 0;
+    }
     bool preview = std::wstring_view(command) == L"--preview";
     bool testing = preview || std::wstring_view(command) == L"--test";
     bool background = std::wstring_view(command) == L"--background";
