@@ -140,6 +140,31 @@ void verifySettings(SettingsView& view) {
         view.rack.endDrag(true);
         if (vstmic::parseSettings(view.serialize()).stages.back().params.highPassHz != 93) throw hresult_error(E_FAIL, L"Move to end");
     }
+    {
+        auto toggle = view.rack.rows[count].FindName(L"Power").as<ToggleButton>();
+        toggle.IsChecked(false);
+        view.rack.resetBuiltin(count);
+        auto after = vstmic::parseSettings(view.serialize()).stages.back();
+        if (after.params.highPassHz != 80 || after.enabled) throw hresult_error(E_FAIL, L"Built-in reset");
+        auto stateDir = std::filesystem::temp_directory_path() /
+            (L"vstmic-reset-" + std::to_wstring(GetCurrentProcessId()));
+        std::filesystem::create_directories(stateDir);
+        std::ofstream(stateDir / L"inst-a.bin") << "a";
+        std::ofstream(stateDir / L"inst-a.bin.bak") << "a";
+        std::ofstream(stateDir / L"inst-b.bin") << "b";
+        auto prevRestart = view.restartAudio;
+        static unsigned resetRestarts = 0;
+        resetRestarts = 0;
+        view.restartAudio = [] { ++resetRestarts; };
+        view.resetPluginInstance(vstmic::EngineClient::slots, L"inst-a", stateDir);
+        view.restartAudio = prevRestart;
+        bool ok = !std::filesystem::exists(stateDir / L"inst-a.bin") &&
+                  !std::filesystem::exists(stateDir / L"inst-a.bin.bak") &&
+                  std::filesystem::exists(stateDir / L"inst-b.bin") &&
+                  resetRestarts == 1;
+        std::filesystem::remove_all(stateDir);
+        if (!ok) throw hresult_error(E_FAIL, L"Plugin instance reset isolation");
+    }
     view.rack.relocate(count, view.rack.stages.size());
     if (view.rack.stages.size() != count) throw hresult_error(E_FAIL, L"Remove effect");
     view.rack.stages.clear();

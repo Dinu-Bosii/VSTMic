@@ -28,6 +28,14 @@ class Editor final : public U::Implements<U::Directly<IComponentHandler, IPlugFr
             self->edited = true;
             return 0;
         }
+        if (self && msg == WM_APP + 38) {
+            KillTimer(window, 1);
+            self->edited = false;
+            self->snapshot.discard();
+            ShowWindow(window, SW_HIDE);
+            self->detach();
+            return 0;
+        }
         if (self && msg == WM_TIMER && w == 1) {
             KillTimer(window, 1);
             self->snapshot.save();

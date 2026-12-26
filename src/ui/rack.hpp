@@ -1,6 +1,7 @@
 #pragma once
 #include "view.hpp"
 #include "meter.hpp"
+#include <functional>
 
 namespace {
 struct Rack {
@@ -257,6 +258,14 @@ struct Rack {
         grip.PointerCanceled([this, i](auto&&, auto&&) { if (dragging == i) endDrag(false); });
     }
 
+    std::function<void(size_t, const std::wstring&)> onResetPlugin;
+    void resetBuiltin(size_t i) {
+        if (i >= stages.size() || stages[i].kind == L"vst3") return;
+        stages[i].params = {};
+        for (auto& [box, field] : controls.at(i))
+            box.Value(stages[i].params.*(field->value));
+        view.needsCheck = true;
+    }
     void rebuild() {
         endDrag(false);
         editors.clear();
@@ -333,6 +342,11 @@ struct Rack {
                     e.Handled(true);
                 });
             }
+            addItem(L"Reset to defaults").Click([this, i](auto&&, auto&&) {
+                if (stages.at(i).kind == L"vst3") {
+                    if (onResetPlugin) onResetPlugin(liveIndex.at(i), stages.at(i).id);
+                } else resetBuiltin(i);
+            });
             menu.Items().Append(MenuFlyoutSeparator());
             addItem(L"Remove").Click([this, i](auto&&, auto&&) { relocate(i, stages.size()); });
             row.FindName(L"More").as<Button>().Flyout(menu);

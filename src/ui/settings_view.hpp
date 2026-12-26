@@ -162,6 +162,9 @@ struct SettingsView : View {
             notifyError(L"Invalid configuration file.");
             return false;
         }
+        rack.onResetPlugin = [this](size_t live, const std::wstring& id) {
+            resetPluginInstance(live, id);
+        };
         rack.discover();
         auto resolvePlugin = [&](const std::wstring& filename, bool& found) -> std::wstring {
             for (const auto& item : rack.catalog) {
@@ -272,6 +275,19 @@ struct SettingsView : View {
         return true;
     }
 
+    void resetPluginInstance(size_t live, const std::wstring& id,
+                             const std::filesystem::path& stateDir = vstmic::pluginStateDir()) {
+        if (engine.preview() || id.empty()) return;
+        engine.discardEditorState(live);
+        std::error_code ec;
+        for (auto ext : {L".bin", L".bin.bak", L".bin.tmp"})
+            std::filesystem::remove(stateDir / (id + ext), ec);
+        if (engine.active()) {
+            retiring = engine.generation();
+            restartAudio();
+        }
+    }
+
     void bind() {
         vstmic::Session s;
         try { s = vstmic::reviewSettings(vstmic::settingsPath(), recovering); }
@@ -307,6 +323,9 @@ struct SettingsView : View {
         bindGain(L"MicGain", L"MicGainText", s.inputGain, Gain::input);
         bindGain(L"CableGain", L"CableGainText", s.outputGain, Gain::output);
         routingView.devices(s.input, s.output);
+        rack.onResetPlugin = [this](size_t live, const std::wstring& id) {
+            resetPluginInstance(live, id);
+        };
         rack.discover();
         rack.rebuild();
         if (routingView.selected()) {

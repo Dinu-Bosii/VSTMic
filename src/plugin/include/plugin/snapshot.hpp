@@ -130,5 +130,7 @@ public:
         if (warning) InterlockedExchange(warning, saved ? 0 : 2);
         return saved;
     }
+
+    void discard() noexcept { writable = false; }
 };
 }

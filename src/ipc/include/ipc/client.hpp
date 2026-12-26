@@ -61,5 +61,12 @@ public:
             PostMessageW(hwnd, WM_APP + 37, 0, 0);
         }
     }
+    void discardEditorState(size_t index) {
+        if (index >= slots || !active()) return;
+        auto hwnd = static_cast<HWND>(LongToHandle(state().stage[index].editor));
+        if (!hwnd) return;
+        DWORD_PTR reply{};
+        SendMessageTimeoutW(hwnd, WM_APP + 38, 0, 0, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, 300, &reply);
+    }
 };
 }
