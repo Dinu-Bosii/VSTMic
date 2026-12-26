@@ -49,7 +49,7 @@ Use `agy models` to check availability. Pass the selected ID with `--model` and 
 
 Provide only the relevant diff and test material. Exclude local settings, plugin snapshots and credentials. If Antigravity cannot run the tests, run them locally and report who performed each check. If review is unavailable, disclose the gap. Do not substitute Codex subagents unless requested. The implementer handles fixes. The reviewer rechecks the fixes and reports findings, test results and any gaps. Combine these roles only when saving tokens is an explicit requirement.
 
-Run from the repository root in PowerShell. A running app may lock executables. Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
+Run from the repository root in PowerShell. A running app may lock executables. When stopping VSTMic processes for a rebuild, filter by `ExecutablePath` so only processes running from `build\windows\` are stopped — never stop a globally installed copy (e.g. under `%LOCALAPPDATA%\VSTMic`). Use a separate build directory if needed. Confirm permission before interrupting live microphone processing unless already authorized for that update.
 
 ```powershell
 cmake --preset windows
